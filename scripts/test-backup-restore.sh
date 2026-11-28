@@ -20,7 +20,7 @@ fail() { echo "test-backup-restore : ÉCHEC : $*" >&2; exit 1; }
 
 # psql in the db container: $1 = database, $2 = SQL.
 sql() {
-  docker compose exec -T db sh -c 'PGOPTIONS="-c client_min_messages=warning" psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$0" -c "$1"' "$1" "$2"
+  docker compose exec -T db sh -c 'PGOPTIONS="-c client_min_messages=warning" psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$0" -c "$1"' "$1" "$2" </dev/null
 }
 app_db="$(docker compose exec -T db sh -c 'printf %s "$POSTGRES_DB"')"
 
