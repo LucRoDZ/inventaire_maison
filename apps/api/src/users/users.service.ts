@@ -6,8 +6,8 @@ import { SessionService } from '../auth/session.service';
 import { assertPasswordPolicy } from '../auth/password-policy';
 import { lockUser } from '../auth/user-lock';
 import { DB, type Database, type Executor, type Transaction } from '../database/database.module';
-import { households, pushSubscriptions, users } from '../database/schema';
-import { bindHousehold } from '../database/tenant-db';
+import { households, users } from '../database/schema';
+import { deleteUserPushSubscriptions } from '../push/push-cleanup';
 import { HOUSEHOLD_NOT_FOUND, HouseholdsService } from '../households/households.service';
 
 type UserRow = typeof users.$inferSelect;
@@ -117,8 +117,7 @@ export class UsersService {
       // receiving the summary of the former household.
       if (moves) {
         await this.sessions.deleteForUser(id, undefined, tx);
-        await bindHousehold(tx, row.householdId);
-        await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id));
+        await deleteUserPushSubscriptions(tx, id, [row.householdId]);
       }
       const [household] = await tx
         .select({ name: households.name })
@@ -145,10 +144,11 @@ export class UsersService {
       // Push subscriptions are row-level secured by household: each household is bound in turn,
       // so that rows left in a former household (account moved earlier) go too.
       const all = await tx.select({ id: households.id }).from(households);
-      for (const household of all) {
-        await bindHousehold(tx, household.id);
-        await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id));
-      }
+      await deleteUserPushSubscriptions(
+        tx,
+        id,
+        all.map((household) => household.id),
+      );
     });
   }
 
