@@ -15,7 +15,7 @@ const appDatabaseUrl = (() => {
 const offPort = 4010;
 
 export const ADMIN_USERNAME = 'admin';
-export const ADMIN_PASSWORD = 'e2e-admin-password';
+export const ADMIN_PASSWORD = 'E2e-Gestion-Mot-2026!';
 
 export default defineConfig({
   testDir: './tests',

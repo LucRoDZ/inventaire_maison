@@ -20,6 +20,7 @@ export function contentSecurityPolicy(nonce: string, dev = false): string {
     `base-uri 'self'`,
     `form-action 'self'`,
     `frame-ancestors 'none'`,
-    ...(dev ? [] : ['upgrade-insecure-requests']),
+    // No upgrade-insecure-requests: production is https only (HSTS), and the end-to-end tests
+    // run the production build over plain http.
   ].join('; ');
 }

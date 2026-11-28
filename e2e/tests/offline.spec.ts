@@ -11,7 +11,7 @@ test('hors connexion, la coquille s’ouvre et l’encadré « Pas de connexion 
   await page.goto('/connexion');
   await waitForHydration(page);
   await page.getByLabel('Pseudo').fill('admin');
-  await page.getByLabel('Mot de passe').fill('e2e-admin-password');
+  await page.getByLabel('Mot de passe').fill('E2e-Gestion-Mot-2026!');
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(
     page.getByRole('heading', { name: 'Inventaire', level: 1, exact: true }),

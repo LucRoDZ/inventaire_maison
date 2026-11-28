@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { waitForHydration } from './helpers';
 
 const USERNAME = 'admin';
-const PASSWORD = 'e2e-admin-password';
+const PASSWORD = 'E2e-Gestion-Mot-2026!';
 
 async function signIn(page: Page, username = USERNAME, password = PASSWORD) {
   // The iOS install invitation would cover « Se déconnecter » (tested in its own spec).

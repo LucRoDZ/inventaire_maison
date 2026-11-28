@@ -5,7 +5,7 @@ import pg from 'pg';
 type E2EWindow = { __e2eScan?: (code: string) => void };
 
 export const USERNAME = 'admin';
-export const PASSWORD = 'e2e-admin-password';
+export const PASSWORD = 'E2e-Gestion-Mot-2026!';
 
 /**
  * Waits until React has hydrated the page. A field filled before that is wiped by the hydration
@@ -181,6 +181,17 @@ export async function ensureAccountInOwnHousehold(
     expect([201, 409]).toContain(created.status());
   } finally {
     await api.dispose();
+  }
+  // An account made by the admin must change its password at its first sign-in: these fixture
+  // accounts skip that step (the forced change has its own test).
+  const client = new pg.Client({ connectionString: e2eDatabaseUrl() });
+  await client.connect();
+  try {
+    await client.query('update users set must_change_password = false where username = $1', [
+      username,
+    ]);
+  } finally {
+    await client.end();
   }
 }
 
