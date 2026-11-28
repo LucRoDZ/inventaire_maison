@@ -2,10 +2,10 @@
 
 import {
   HOUSEHOLD_NAME_MAX_LENGTH,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
   USERNAME_PATTERN,
+  passwordFailures,
   type HouseholdDto,
+  type PasswordResetDto,
   type UserDto,
   type UserRole,
 } from '@inventaire/shared';
@@ -13,8 +13,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../lib/api';
 import { fetchHouseholds } from '../../lib/households-api';
 import * as usersApi from '../../lib/users-api';
+import { PasswordCriteria } from '../account/PasswordCriteria';
+import { BottomSheet } from '../ui/BottomSheet';
 import { Button } from '../ui/Button';
 import { Callout } from '../ui/Callout';
+import { SecurityAdmin } from './SecurityAdmin';
 
 type Api = typeof usersApi;
 type Household = Pick<HouseholdDto, 'id' | 'name'>;
@@ -27,11 +30,6 @@ function messageOf(error: unknown): string {
   if (error instanceof ApiError && error.status !== 0) return error.message;
   return 'Action impossible : vérifiez la connexion.';
 }
-
-const passwordProblem = (value: string): string | null =>
-  value.length < PASSWORD_MIN_LENGTH || value.length > PASSWORD_MAX_LENGTH
-    ? `Le mot de passe doit faire de ${PASSWORD_MIN_LENGTH} à ${PASSWORD_MAX_LENGTH} caractères.`
-    : null;
 
 function CreateForm({
   api,
@@ -58,11 +56,7 @@ function CreateForm({
       setError('Pseudo de 3 à 30 caractères : lettres minuscules, chiffres, _ . -');
       return;
     }
-    const problem = passwordProblem(password);
-    if (problem) {
-      setError(problem);
-      return;
-    }
+    if (passwordFailures(password, pseudo).length > 0) return;
     if (household === '') {
       setError('Choisissez le foyer du compte, ou « Nouveau foyer ».');
       return;
@@ -107,16 +101,20 @@ function CreateForm({
           onChange={(e) => setUsername(e.target.value)}
         />
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-label">Mot de passe temporaire</span>
-        <input
-          className={field}
-          type="text"
-          autoComplete="off"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
+      <div className="flex flex-col gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-label">Mot de passe temporaire</span>
+          <input
+            className={field}
+            type="text"
+            autoComplete="off"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <PasswordCriteria password={password} username={username.trim().toLowerCase()} />
+        <p className="text-help">La personne devra le changer à sa première connexion.</p>
+      </div>
       <div className="flex flex-col gap-1">
         <label htmlFor="foyer-du-compte" className="text-label">
           Foyer
@@ -166,7 +164,11 @@ function CreateForm({
           <option value="admin">Administrateur</option>
         </select>
       </label>
-      <Button type="submit" variant="primary" disabled={busy}>
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={busy || passwordFailures(password, username.trim().toLowerCase()).length > 0}
+      >
         {busy ? 'Création…' : 'Créer le membre'}
       </Button>
     </form>
@@ -197,13 +199,14 @@ function MemberRow({
     const target =
       mode === 'idle'
         ? row.current?.querySelector<HTMLElement>('[data-row-actions] button')
-        : mode === 'confirm'
+        : mode === 'confirm' || mode === 'reset'
           ? // A destructive confirmation: « Annuler » first.
             [...(panel?.querySelectorAll<HTMLElement>('button') ?? [])].at(-1)
           : panel?.querySelector<HTMLElement>('select, input, button');
     target?.focus();
   }, [mode]);
-  const [password, setPassword] = useState('');
+  const [issued, setIssued] = useState<PasswordResetDto | null>(null);
+  const [copied, setCopied] = useState(false);
   const [target, setTarget] = useState('');
   const others = households.filter((h) => h.id !== user.household.id);
   const targetName = others.find((h) => String(h.id) === target)?.name;
@@ -218,7 +221,6 @@ function MemberRow({
       const result = await action();
       if (result) onChanged(result);
       setMode('idle');
-      setPassword('');
       setNotice({ kind: 'ok', text: success });
     } catch (caught) {
       setNotice({ kind: 'error', text: messageOf(caught) });
@@ -226,17 +228,22 @@ function MemberRow({
     setBusy(false);
   }
 
-  function reset(event: FormEvent) {
-    event.preventDefault();
-    const problem = passwordProblem(password);
-    if (problem) {
-      setNotice({ kind: 'error', text: problem });
-      return;
+  async function resetPassword() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      setIssued(await api.resetUserPassword(user.id));
+      setMode('idle');
+    } catch (caught) {
+      setNotice({ kind: 'error', text: messageOf(caught) });
     }
-    void run(
-      () => api.resetUserPassword(user.id, password),
-      'Mot de passe remplacé, sessions coupées.',
-    );
+    setBusy(false);
+  }
+
+  function closeIssued() {
+    setIssued(null);
+    setCopied(false);
   }
 
   return (
@@ -255,6 +262,7 @@ function MemberRow({
           {user.disabled ? 'Désactivé' : 'Actif'}
         </span>
       </div>
+      {user.mustChangePassword ? <p className="text-small">Mot de passe à changer</p> : null}
       <p className="text-small">Foyer : {user.household.name}</p>
       {notice ? (
         <p role={notice.kind === 'error' ? 'alert' : 'status'} className="text-small">
@@ -285,26 +293,20 @@ function MemberRow({
         </div>
       ) : null}
       {mode === 'reset' ? (
-        <form data-row-panel="" onSubmit={reset} noValidate className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1">
-            <span className="text-label">Nouveau mot de passe temporaire de {user.username}</span>
-            <input
-              className={field}
-              type="text"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+        <div data-row-panel="" className="flex flex-col gap-2">
+          <p className="text-small">
+            Réinitialiser le mot de passe de {user.username} ? Un mot de passe temporaire sera créé
+            et ses sessions seront coupées.
+          </p>
           <div className="flex gap-2">
-            <Button type="submit" disabled={busy}>
-              Enregistrer le mot de passe
+            <Button disabled={busy} onClick={() => void resetPassword()}>
+              Confirmer la réinitialisation
             </Button>
             <Button variant="secondary" onClick={() => setMode('idle')}>
               Annuler
             </Button>
           </div>
-        </form>
+        </div>
       ) : null}
       {mode === 'move' ? (
         <div data-row-panel="" className="flex flex-col gap-2">
@@ -357,9 +359,9 @@ function MemberRow({
               Changer de foyer
             </Button>
           ) : null}
-          {!isSelf ? (
+          {!isSelf && !user.disabled ? (
             <Button variant="secondary" className="px-0!" onClick={() => setMode('reset')}>
-              Nouveau mot de passe
+              Réinitialiser le mot de passe
             </Button>
           ) : null}
           {user.disabled ? (
@@ -378,13 +380,49 @@ function MemberRow({
           ) : null}
         </div>
       ) : null}
+      {issued ? (
+        <BottomSheet labelledBy={`mdp-${user.id}`} closeOnBackdrop={false} onClose={closeIssued}>
+          <div className="flex flex-col gap-3 p-4">
+            <h3 id={`mdp-${user.id}`} className="text-card-title">
+              Mot de passe temporaire
+            </h3>
+            <p className="text-small">Compte : {issued.username}</p>
+            <div className="flex items-center gap-2">
+              <output
+                aria-label="Mot de passe temporaire"
+                className="border-line text-ink flex-1 rounded-xl border bg-white px-3 py-2 font-mono break-all select-all"
+              >
+                {issued.temporaryPassword}
+              </output>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void Promise.resolve(
+                    navigator.clipboard?.writeText(issued.temporaryPassword),
+                  ).then(
+                    () => setCopied(true),
+                    () => undefined,
+                  );
+                }}
+              >
+                {copied ? 'Copié' : 'Copier'}
+              </Button>
+            </div>
+            <p className="text-small">
+              Transmettez-le par un canal privé. La personne devra choisir un nouveau mot de passe à
+              sa prochaine connexion. Ce mot de passe ne sera plus affiché.
+            </p>
+            <Button onClick={closeIssued}>J’ai noté le mot de passe</Button>
+          </div>
+        </BottomSheet>
+      ) : null}
     </li>
   );
 }
 
 /**
  * Every account of the instance with its household (admin console): list, creation in an existing
- * or a new household, change of household, password reset, deactivation, reactivation.
+ * or a new household, change of household, password reset (temporary, shown once), deactivation, reactivation.
  */
 export function MembersAdmin({
   currentUserId,
@@ -458,6 +496,7 @@ export function MembersAdmin({
         </h2>
         <CreateForm api={api} households={households} onCreated={replace} />
       </section>
+      <SecurityAdmin api={api} />
     </div>
   );
 }
