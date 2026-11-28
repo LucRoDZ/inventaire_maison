@@ -85,6 +85,8 @@ Chaque compte appartient à un **foyer** (une famille) ; les comptes d'un même 
 
   Le mot de passe est demandé sans écho ; laissé vide (ou sans terminal), il est généré et affiché une seule fois.
 
+- **Mots de passe** : 8 à 128 caractères, avec une minuscule, une majuscule, un chiffre et un caractère spécial, sans le pseudo et pas un mot de passe courant. Un compte créé par l'admin change son mot de passe à la première connexion. Pour un compte existant, l'admin ne choisit plus le mot de passe : il le **réinitialise** (Administration › Comptes), et un mot de passe temporaire s'affiche une seule fois. Pour tous les comptes d'un coup : `docker compose exec api node dist/auth/reset-passwords.cli.js` (simulation), puis `--apply`. Détails, sessions et journal de sécurité : [`docs/securite.md`](docs/securite.md).
+
 **Défense en profondeur.** Chaque requête est liée au foyer du compte (contexte posé par la garde de session) ; tous les accès aux données passent par `TenantDb`, qui ouvre une transaction avec `set_config('app.household_id', …, true)` et filtre explicitement par foyer. Sous ce filtre, la sécurité par ligne de PostgreSQL (`ENABLE` et `FORCE ROW LEVEL SECURITY`) refuse toute ligne d'un autre foyer, et toute ligne quand aucun foyer n'est posé. L'application tourne sous le rôle `inventaire_app` (`DATABASE_URL`), sans superutilisateur ni `BYPASSRLS`, avec des droits minimum par table (le journal en lecture et insertion seulement) ; les migrations tournent sous le propriétaire (`DATABASE_MIGRATION_URL`). L'API refuse de démarrer si le rôle d'exécution peut contourner la sécurité par ligne. Les photos sont rangées par foyer et servies après vérification ; le service worker ne met aucune réponse de l'API en cache. Détails : [`docs/foyers-et-meubles.md`](docs/foyers-et-meubles.md).
 
 ## Tests et qualité
@@ -223,6 +225,10 @@ Ces étapes sont faites par Lucas sur le VPS, jamais par Claude.
 `./deploy.sh`. Le script vérifie `.env` et Docker, sauvegarde la base, fait `git pull --ff-only`, reconstruit les images, relance les conteneurs (les migrations s'appliquent au démarrage de l'API), attend les healthchecks puis supprime les images orphelines. Options : `--no-backup`, `--no-cache`. Retour arrière : `git checkout <commit> && ./deploy.sh`.
 
 Après un déploiement, les téléphones passent à la nouvelle version **sans rien demander** : le service worker prend la main tout seul, et une page déjà ouverte change de version à la navigation suivante (jamais pendant un scan, une saisie, un glisser-déposer ou avec un panneau ouvert), ou au prochain lancement. Aucun message « Nouvelle version disponible ».
+
+### Mise à jour vers la sécurisation (une seule fois)
+
+Migration additive 0006. Tout le monde est déconnecté une fois, car le cookie change de nom. Il faut aussi reporter la nouvelle configuration nginx (`limit_req`, `server_tokens off`, vraie IP) depuis `deploy/nginx/inventaire.conf.example`. Ordre complet (sauvegarde, test de restauration, vérifications, réinitialisation) : [`docs/securite.md`](docs/securite.md#ordre-de-mise-en-production-chaque-étape-attend-laccord-de-lucas).
 
 ### Mise à jour vers la Phase 6
 

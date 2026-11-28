@@ -14,6 +14,15 @@
 - [x] **Vague 2** : page « Ajouter à nouveau », Courses et Inventaire à défilement interne, compteurs compacts (4bb71df, 39b3db6, ba4bdc4).
 - [x] **Clôture** : suite complète, revue corrigée, PR, CI verte, fusion.
 
+## Sécurisation (branche `securite`, détail : `docs/securite.md`)
+
+- [x] Politique de mots de passe partagée, mots de passe temporaires (41627d4).
+- [x] Migration additive 0006 : `must_change_password`, `password_changed_at`, `sessions.ip`, `audit_events` (3b01978).
+- [x] Sessions 30 j absolus, 7 j d'inactivité, `__Host-`, changement obligatoire, réinitialisation (admin et script), journal, push supprimé à la désactivation (a11db59).
+- [x] Web : règles en direct, écran de changement obligatoire, appareils connectés, CSP avec nonce (779edf3) ; console admin (29312a3).
+- [x] Limites de corps et en-têtes de l'API (8b3e920) ; nginx, compose durci (5580cf7) ; `npm audit fix` (d04b5ef) ; e2e (d331f4a).
+- [ ] Mise en production : à valider par Lucas (ordre dans `docs/securite.md`).
+
 ## Décisions prises
 
 > Une ligne par décision. Décisions des phases archivées : chercher l'identifiant avec `grep -n "<ID>\." docs/archive/TASKS-phases-0-1.md`. Celles qui structurent encore le code :
@@ -68,6 +77,12 @@
 - P4.18 : `offline-sync.spec` travaille dans son propre foyer (base e2e partagée entre les specs).
 - P4.19 : données de l'appareil écrites sans compte (après une déconnexion, autre onglet, réponse tardive) purgées à la connexion suivante ; catalogue jamais écrit sans compte lié.
 - P4.20 : jeton `--scanner-backdrop`, seule zone sombre (le scanner est un viseur).
+- S1 : cookie `SameSite=Lax` (pas `Strict` : un lien ouvert depuis un message doit arriver connecté) ; CSRF couvert par la garde `Origin`.
+- S2 : routes admin gardées sous `/api/users/*` (404 pour un membre), pas de renommage en `/api/admin/*`.
+- S3 : l'admin ne fixe plus le mot de passe d'un compte existant, il le réinitialise ; tout compte créé par l'admin change son mot de passe à la première connexion.
+- S4 : le premier admin du `.env` n'est pas refusé au démarrage si son mot de passe est faible, il est seulement forcé à le changer (ne bloque pas un `.env` existant).
+- S5 : toutes les pages sont rendues à la demande (`await headers()` dans le layout) pour porter le nonce de la CSP.
+- S6 : « Déconnecter tous mes appareils » garde la session en cours ; « Déconnecter tout le monde » garde celle de l'admin.
 
 ## Problèmes bloquants
 <!-- Claude : note ici ce qui t'empêche d'avancer, avec la commande et l'erreur exacte. -->
