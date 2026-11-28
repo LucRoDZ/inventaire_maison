@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "household:create": "nest build && node dist/households/cli.js"
+    "household:create": "nest build && node dist/households/cli.js",
+    "passwords:reset": "nest build && node dist/auth/reset-passwords.cli.js"
   },
   "dependencies": {
     "@inventaire/shared": "*",

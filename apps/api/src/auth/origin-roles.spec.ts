@@ -128,7 +128,7 @@ describe('POST /api/auth/password', () => {
     const otherDevice = await loginAs('membre');
     const res = await change(here, {
       currentPassword: 'motdepasse1',
-      newPassword: 'nouveau-mdp-9',
+      newPassword: 'Nouveau-Mdp-9',
     });
     expect(res.status).toBe(204);
 
@@ -140,18 +140,18 @@ describe('POST /api/auth/password', () => {
 
   it('refuses the old password at login and accepts the new one', async () => {
     const cookie = await loginAs('membre');
-    await change(cookie, { currentPassword: 'motdepasse1', newPassword: 'nouveau-mdp-9' });
+    await change(cookie, { currentPassword: 'motdepasse1', newPassword: 'Nouveau-Mdp-9' });
     const old = await request(server())
       .post('/api/auth/login')
       .set('Origin', ORIGIN)
       .send({ username: 'membre', password: 'motdepasse1' });
     expect(old.status).toBe(401);
-    await loginAs('membre', 'nouveau-mdp-9');
+    await loginAs('membre', 'Nouveau-Mdp-9');
   });
 
   it('answers 403 when the current password is wrong', async () => {
     const cookie = await loginAs('membre');
-    const res = await change(cookie, { currentPassword: 'faux', newPassword: 'nouveau-mdp-9' });
+    const res = await change(cookie, { currentPassword: 'faux', newPassword: 'Nouveau-Mdp-9' });
     expect(res.status).toBe(403);
     await loginAs('membre');
   });
@@ -160,13 +160,13 @@ describe('POST /api/auth/password', () => {
     const cookie = await loginAs('membre');
     for (let i = 0; i < 5; i++) {
       expect(
-        (await change(cookie, { currentPassword: `faux-${i}`, newPassword: 'nouveau-mdp-9' }))
+        (await change(cookie, { currentPassword: `faux-${i}`, newPassword: 'Nouveau-Mdp-9' }))
           .status,
       ).toBe(403);
     }
     const blocked = await change(cookie, {
       currentPassword: 'motdepasse1',
-      newPassword: 'nouveau-mdp-9',
+      newPassword: 'Nouveau-Mdp-9',
     });
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
@@ -181,17 +181,17 @@ describe('POST /api/auth/password', () => {
   it('forgets the failures once the current password is right', async () => {
     const cookie = await loginAs('membre');
     for (let i = 0; i < 4; i++) {
-      await change(cookie, { currentPassword: `faux-${i}`, newPassword: 'nouveau-mdp-9' });
+      await change(cookie, { currentPassword: `faux-${i}`, newPassword: 'Nouveau-Mdp-9' });
     }
     expect(
-      (await change(cookie, { currentPassword: 'motdepasse1', newPassword: 'nouveau-mdp-9' }))
+      (await change(cookie, { currentPassword: 'motdepasse1', newPassword: 'Nouveau-Mdp-9' }))
         .status,
     ).toBe(204);
     for (let i = 0; i < 4; i++) {
-      await change(cookie, { currentPassword: `faux-${i}`, newPassword: 'autre-mdp-99' });
+      await change(cookie, { currentPassword: `faux-${i}`, newPassword: 'Autre-Mdp-99' });
     }
     expect(
-      (await change(cookie, { currentPassword: 'nouveau-mdp-9', newPassword: 'autre-mdp-99' }))
+      (await change(cookie, { currentPassword: 'Nouveau-Mdp-9', newPassword: 'Autre-Mdp-99' }))
         .status,
     ).toBe(204);
   });
@@ -211,7 +211,7 @@ describe('POST /api/auth/password', () => {
   it('refuses a login whose password changed while it was being checked', async () => {
     const db = ownerDb();
     const passwords = app.get(PasswordService);
-    const newHash = await passwords.hash('nouveau-mdp-9');
+    const newHash = await passwords.hash('Nouveau-Mdp-9');
     const verify = passwords.verify.bind(passwords);
     // The password change completes between the argon2 check and the creation of the session.
     vi.spyOn(passwords, 'verify').mockImplementationOnce(async (hash, password) => {
@@ -234,7 +234,7 @@ describe('POST /api/auth/password', () => {
     vi.spyOn(app.get(SessionService), 'deleteForUser').mockRejectedValueOnce(new Error('panne'));
     const res = await change(here, {
       currentPassword: 'motdepasse1',
-      newPassword: 'nouveau-mdp-9',
+      newPassword: 'Nouveau-Mdp-9',
     });
     expect(res.status).toBe(500);
     // Rolled back: the old password still works, the new one does not, the other device stays.
@@ -245,7 +245,7 @@ describe('POST /api/auth/password', () => {
     const withNew = await request(server())
       .post('/api/auth/login')
       .set('Origin', ORIGIN)
-      .send({ username: 'membre', password: 'nouveau-mdp-9' });
+      .send({ username: 'membre', password: 'Nouveau-Mdp-9' });
     expect(withNew.status).toBe(401);
   });
 

@@ -1,3 +1,4 @@
+import { passwordFailures } from '@inventaire/shared';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { asc, count } from 'drizzle-orm';
 import { PasswordService } from '../auth/password.service';
@@ -36,10 +37,19 @@ export class BootstrapAdminService implements OnModuleInit {
     const [row] = await this.db.select({ n: count() }).from(users);
     if (row?.n !== 0) return false;
     const passwordHash = await this.passwords.hash(this.config.ADMIN_PASSWORD);
+    // A password from .env that breaks the policy works once, then must be replaced.
+    const mustChangePassword =
+      passwordFailures(this.config.ADMIN_PASSWORD, this.config.ADMIN_USERNAME).length > 0;
     const insert = async (executor: Executor, householdId: number) =>
       executor
         .insert(users)
-        .values({ username: this.config.ADMIN_USERNAME, passwordHash, role: 'admin', householdId })
+        .values({
+          username: this.config.ADMIN_USERNAME,
+          passwordHash,
+          role: 'admin',
+          householdId,
+          mustChangePassword,
+        })
         .onConflictDoNothing()
         .returning({ id: users.id });
 

@@ -93,17 +93,26 @@ describe('POST /api/users', () => {
   it('creates a member who can sign in; the pseudo is stored in lowercase', async () => {
     const res = await as(admin)
       .post('/api/users')
-      .send({ username: 'Marie', password: 'temporaire1', householdId: HOUSEHOLD });
+      .send({ username: 'Marie', password: 'Temporaire-1', householdId: HOUSEHOLD });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ username: 'marie', role: 'member', disabled: false });
+    expect(res.body).toMatchObject({
+      username: 'marie',
+      role: 'member',
+      disabled: false,
+      // The password chosen by the admin must be replaced at the first sign-in.
+      mustChangePassword: true,
+    });
     expect(JSON.stringify(res.body)).not.toMatch(/argon2|hash/i);
-    expect((await loginAttempt('MARIE', 'temporaire1')).status).toBe(200);
+    expect((await loginAttempt('MARIE', 'Temporaire-1')).status).toBe(200);
   });
 
   it('can create an admin', async () => {
-    const res = await as(admin)
-      .post('/api/users')
-      .send({ username: 'second', password: 'temporaire1', role: 'admin', householdId: HOUSEHOLD });
+    const res = await as(admin).post('/api/users').send({
+      username: 'second',
+      password: 'Temporaire-1',
+      role: 'admin',
+      householdId: HOUSEHOLD,
+    });
     expect(res.status).toBe(201);
     expect(res.body.role).toBe('admin');
   });
@@ -113,7 +122,7 @@ describe('POST /api/users', () => {
       (
         await as(admin)
           .post('/api/users')
-          .send({ username: 'MEMBRE', password: 'temporaire1', householdId: HOUSEHOLD })
+          .send({ username: 'MEMBRE', password: 'Temporaire-1', householdId: HOUSEHOLD })
       ).status,
     ).toBe(409);
     await as(admin).delete(`/api/users/${memberId}`);
@@ -121,37 +130,46 @@ describe('POST /api/users', () => {
       (
         await as(admin)
           .post('/api/users')
-          .send({ username: 'membre', password: 'temporaire1', householdId: HOUSEHOLD })
+          .send({ username: 'membre', password: 'Temporaire-1', householdId: HOUSEHOLD })
       ).status,
     ).toBe(409);
   });
 
   it.each([
-    ['short pseudo', { username: 'ab', password: 'temporaire1', householdId: HOUSEHOLD }],
-    ['bad characters', { username: 'a b c', password: 'temporaire1', householdId: HOUSEHOLD }],
+    ['short pseudo', { username: 'ab', password: 'Temporaire-1', householdId: HOUSEHOLD }],
+    ['bad characters', { username: 'a b c', password: 'Temporaire-1', householdId: HOUSEHOLD }],
     ['short password', { username: 'nouveau', password: 'court', householdId: HOUSEHOLD }],
     ['long password', { username: 'nouveau', password: 'x'.repeat(129), householdId: HOUSEHOLD }],
     [
+      'password without capital',
+      { username: 'nouveau', password: 'temporaire-1', householdId: HOUSEHOLD },
+    ],
+    [
+      'password with the pseudo',
+      { username: 'nouveau', password: 'Nouveau-123!', householdId: HOUSEHOLD },
+    ],
+    ['common password', { username: 'nouveau', password: 'Password123!', householdId: HOUSEHOLD }],
+    [
       'unknown role',
-      { username: 'nouveau', password: 'temporaire1', role: 'root', householdId: HOUSEHOLD },
+      { username: 'nouveau', password: 'Temporaire-1', role: 'root', householdId: HOUSEHOLD },
     ],
     [
       'extra field',
-      { username: 'nouveau', password: 'temporaire1', passwordHash: 'x', householdId: HOUSEHOLD },
+      { username: 'nouveau', password: 'Temporaire-1', passwordHash: 'x', householdId: HOUSEHOLD },
     ],
-    ['no household', { username: 'nouveau', password: 'temporaire1' }],
+    ['no household', { username: 'nouveau', password: 'Temporaire-1' }],
     [
       'both an existing and a new household',
       {
         username: 'nouveau',
-        password: 'temporaire1',
+        password: 'Temporaire-1',
         householdId: HOUSEHOLD,
         newHouseholdName: 'Autre',
       },
     ],
     [
       'empty new household name',
-      { username: 'nouveau', password: 'temporaire1', newHouseholdName: ' ' },
+      { username: 'nouveau', password: 'Temporaire-1', newHouseholdName: ' ' },
     ],
     ['no body', {}],
   ])('answers 400 for %s', async (_label, body) => {
@@ -168,12 +186,10 @@ describe('PATCH /api/users/{id}', () => {
     expect((await as(member).get('/api/users')).status).toBe(200);
   });
 
-  it('sets a new password and revokes the sessions of the member', async () => {
-    const res = await as(admin).patch(`/api/users/${memberId}`).send({ password: 'nouveau-mdp-1' });
-    expect(res.status).toBe(200);
-    expect((await as(member).get('/api/auth/me')).status).toBe(401);
-    expect((await loginAttempt('membre')).status).toBe(401);
-    expect((await loginAttempt('membre', 'nouveau-mdp-1')).status).toBe(200);
+  it('no longer sets a password directly: the admin resets it instead', async () => {
+    const res = await as(admin).patch(`/api/users/${memberId}`).send({ password: 'Nouveau-Mdp-1' });
+    expect(res.status).toBe(400);
+    expect((await loginAttempt('membre')).status).toBe(200);
   });
 
   it('reactivates a disabled account', async () => {
@@ -189,9 +205,7 @@ describe('PATCH /api/users/{id}', () => {
     expect((await as(admin).patch(`/api/users/${adminId}`).send({ role: 'member' })).status).toBe(
       409,
     );
-    expect(
-      (await as(admin).patch(`/api/users/${adminId}`).send({ password: 'autre-mdp-12' })).status,
-    ).toBe(409);
+    expect((await as(admin).post(`/api/users/${adminId}/password-reset`)).status).toBe(409);
     // With a second admin, demoting the first one is allowed... for the second one to do.
     const secondId = await createUser(app, {
       username: 'second',

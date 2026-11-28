@@ -3,16 +3,17 @@ import type { UserDto, UserRole } from '@inventaire/shared';
 import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { PasswordService } from '../auth/password.service';
 import { SessionService } from '../auth/session.service';
+import { assertPasswordPolicy } from '../auth/password-policy';
 import { lockUser } from '../auth/user-lock';
 import { DB, type Database, type Executor, type Transaction } from '../database/database.module';
-import { households, users } from '../database/schema';
+import { households, pushSubscriptions, users } from '../database/schema';
+import { TenantDb } from '../database/tenant-db';
 import { HOUSEHOLD_NOT_FOUND, HouseholdsService } from '../households/households.service';
 
 type UserRow = typeof users.$inferSelect;
 
 export interface UserPatch {
   role?: UserRole;
-  password?: string;
   /** Only `false` is accepted: reactivation. Deactivation is `DELETE`. */
   disabled?: false;
   /** Moves the account to another household: it then sees that inventory, its sessions are cut. */
@@ -36,6 +37,7 @@ export class UsersService {
     @Inject(PasswordService) private readonly passwords: PasswordService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(HouseholdsService) private readonly households: HouseholdsService,
+    @Inject(TenantDb) private readonly tenant: TenantDb,
   ) {}
 
   async list(): Promise<UserDto[]> {
@@ -50,12 +52,13 @@ export class UsersService {
   /** Creates an account in an existing household, or in a new one created in the same transaction. */
   async create(input: UserCreate): Promise<UserDto> {
     const username = input.username.toLowerCase();
+    assertPasswordPolicy(input.password, username);
     await this.assertUsernameFree(this.db, username);
     const passwordHash = await this.passwords.hash(input.password);
     const insert = async (tx: Executor, householdId: number) => {
       const inserted = await tx
         .insert(users)
-        .values({ username, passwordHash, role: input.role, householdId })
+        .values({ username, passwordHash, role: input.role, householdId, mustChangePassword: true })
         .onConflictDoNothing()
         .returning();
       // A concurrent creation of the same pseudo hit the unique index.
@@ -82,18 +85,9 @@ export class UsersService {
   }
 
   async update(actorId: number, id: number, patch: UserPatch): Promise<UserDto> {
-    if (
-      id === actorId &&
-      (patch.role !== undefined || patch.password !== undefined || patch.householdId !== undefined)
-    ) {
-      throw new ConflictException(
-        patch.password !== undefined && patch.role === undefined && patch.householdId === undefined
-          ? 'Changez votre mot de passe depuis la page Compte.'
-          : SELF,
-      );
+    if (id === actorId && (patch.role !== undefined || patch.householdId !== undefined)) {
+      throw new ConflictException(SELF);
     }
-    const passwordHash =
-      patch.password === undefined ? undefined : await this.passwords.hash(patch.password);
     return this.db.transaction(async (tx) => {
       await this.lockAdmins(tx, id);
       const row = await this.get(tx, id);
@@ -114,15 +108,14 @@ export class UsersService {
         if (!target) throw new NotFoundException(HOUSEHOLD_NOT_FOUND);
         set.householdId = patch.householdId;
       }
-      if (passwordHash !== undefined) set.passwordHash = passwordHash;
       if (patch.disabled === false) set.disabledAt = null;
       let updated = row;
       if (Object.keys(set).length > 0) {
         const [changed] = await tx.update(users).set(set).where(eq(users.id, id)).returning();
         updated = changed ?? row;
       }
-      // A new password, or another household (another inventory), cuts every open session.
-      if (passwordHash !== undefined || moves) {
+      // Another household (another inventory) cuts every open session.
+      if (moves) {
         await this.sessions.deleteForUser(id, undefined, tx);
       }
       const [household] = await tx
@@ -133,10 +126,13 @@ export class UsersService {
     });
   }
 
-  /** Deactivates the account (history kept) and revokes its sessions. Idempotent. */
+  /**
+   * Deactivates the account (history kept), revokes its sessions and deletes its push
+   * subscriptions. Idempotent.
+   */
   async deactivate(actorId: number, id: number): Promise<void> {
     if (id === actorId) throw new ConflictException(SELF);
-    await this.db.transaction(async (tx) => {
+    const householdId = await this.db.transaction(async (tx) => {
       await this.lockAdmins(tx, id);
       const row = await this.get(tx, id);
       if (row.disabledAt === null) {
@@ -144,7 +140,21 @@ export class UsersService {
         await tx.update(users).set({ disabledAt: new Date() }).where(eq(users.id, id));
       }
       await this.sessions.deleteForUser(id, undefined, tx);
+      return row.householdId;
     });
+    await this.tenant.forHousehold(householdId, (tx) =>
+      tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id)),
+    );
+  }
+
+  /** The account a reset targets: an active account other than the admin's own. */
+  async resetTarget(actorId: number, id: number): Promise<string> {
+    if (id === actorId)
+      throw new ConflictException('Changez votre mot de passe depuis la page Compte.');
+    const [row] = await this.db.select().from(users).where(eq(users.id, id));
+    if (!row) throw new NotFoundException('Compte introuvable');
+    if (row.disabledAt !== null) throw new ConflictException('Ce compte est désactivé.');
+    return row.username;
   }
 
   private toDto(row: UserRow, householdName: string): UserDto {
@@ -153,6 +163,7 @@ export class UsersService {
       username: row.username,
       role: row.role as UserRole,
       disabled: row.disabledAt !== null,
+      mustChangePassword: row.mustChangePassword,
       createdAt: row.createdAt.toISOString(),
       household: { id: row.householdId, name: householdName },
     };

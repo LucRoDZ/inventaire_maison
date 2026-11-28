@@ -1,4 +1,5 @@
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
 import { ClockModule } from './common/clock';
@@ -28,6 +29,7 @@ import { UsersModule } from './users/users.module';
     ClockModule,
     DatabaseModule,
     RateLimitModule,
+    AuditModule,
     AuthModule,
     HouseholdsModule,
     UsersModule,

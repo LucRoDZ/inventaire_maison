@@ -60,6 +60,7 @@ describe('POST /api/auth/login', () => {
       username: 'lucas',
       role: 'admin',
       dataScope: expect.stringMatching(/^[0-9a-f]{32}$/),
+      mustChangePassword: false,
     });
     expect(JSON.stringify(res.body)).not.toContain('hash');
     expect(setCookieLine(res, 'inv_session')).toBeDefined();
@@ -133,6 +134,7 @@ describe('GET /api/auth/me', () => {
       username: 'lucas',
       role: 'admin',
       dataScope: expect.stringMatching(/^[0-9a-f]{32}$/),
+      mustChangePassword: false,
     });
   });
 
@@ -167,14 +169,16 @@ describe('session lifetime', () => {
     expect(row!.n).toBe(0);
   });
 
-  it('extends the session and the cookie after more than 24 hours', async () => {
+  it('never extends the session nor the cookie (absolute expiry 30 days after the sign-in)', async () => {
     const cookie = await loginCookie('lucas', 'motdepasse1');
+    const [before] = await db.select().from(sessions);
     clock.advance(DAY + HOUR);
     const res = await request(server()).get('/api/auth/me').set('Cookie', cookie);
     expect(res.status).toBe(200);
-    expect(setCookieLine(res, 'inv_session')).toContain('Expires=');
+    expect(setCookieLine(res, 'inv_session')).toBeUndefined();
     const [row] = await db.select().from(sessions);
-    expect(row!.expiresAt.getTime()).toBe(clock.now().getTime() + SESSION_TTL_MS);
+    expect(row!.expiresAt.getTime()).toBe(before!.expiresAt.getTime());
+    expect(row!.lastSeenAt.getTime()).toBe(clock.now().getTime());
   });
 
   it('does not renew the cookie within 24 hours', async () => {

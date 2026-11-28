@@ -10,6 +10,8 @@ export interface UserDto {
   role: UserRole;
   /** True once an admin deactivated the account (sign-in refused, history kept). */
   disabled: boolean;
+  /** True until the person replaces the password set by the admin (creation or reset). */
+  mustChangePassword: boolean;
   createdAt: string;
   household: { id: number; name: string };
 }
@@ -20,3 +22,20 @@ export type UserCreateInput = {
   password: string;
   role: UserRole;
 } & ({ householdId: number } | { newHouseholdName: string });
+
+/** Answer of an admin password reset: the temporary password, shown once and never stored. */
+export interface PasswordResetDto {
+  username: string;
+  temporaryPassword: string;
+}
+
+/** One line of the security journal, as the admin console shows it. */
+export interface AuditEventDto {
+  id: number;
+  createdAt: string;
+  event: string;
+  username: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  details: Record<string, unknown> | null;
+}

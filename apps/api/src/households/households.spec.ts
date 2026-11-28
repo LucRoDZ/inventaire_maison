@@ -189,14 +189,14 @@ describe('accounts and households (admin console)', () => {
     const other = await createHousehold(app, 'Dupont');
     const res = await as(admin)
       .post('/api/users')
-      .send({ username: 'marie', password: 'temporaire1', householdId: other });
+      .send({ username: 'marie', password: 'Temporaire-1', householdId: other });
     expect(res.status).toBe(201);
     expect(res.body.household).toEqual({ id: other, name: 'Dupont' });
     expect(
       (
         await as(admin)
           .post('/api/users')
-          .send({ username: 'paul', password: 'temporaire1', householdId: 9999 })
+          .send({ username: 'paul', password: 'Temporaire-1', householdId: 9999 })
       ).status,
     ).toBe(404);
   });
@@ -204,7 +204,7 @@ describe('accounts and households (admin console)', () => {
   it('creates an account in a new household, with a copy of the model, in one transaction', async () => {
     const res = await as(admin)
       .post('/api/users')
-      .send({ username: 'durand', password: 'temporaire1', newHouseholdName: 'Foyer Durand' });
+      .send({ username: 'durand', password: 'Temporaire-1', newHouseholdName: 'Foyer Durand' });
     expect(res.status).toBe(201);
     const id = res.body.household.id as number;
     expect(res.body.household.name).toBe('Foyer Durand');
@@ -215,12 +215,12 @@ describe('accounts and households (admin console)', () => {
   it('creates nothing when the account cannot be created (pseudo taken, name taken)', async () => {
     const taken = await as(admin)
       .post('/api/users')
-      .send({ username: 'MEMBRE', password: 'temporaire1', newHouseholdName: 'Foyer Fantôme' });
+      .send({ username: 'MEMBRE', password: 'Temporaire-1', newHouseholdName: 'Foyer Fantôme' });
     expect(taken.status).toBe(409);
     expect(await q(`SELECT 1 FROM households WHERE name = 'Foyer Fantôme'`)).toEqual([]);
     const sameName = await as(admin)
       .post('/api/users')
-      .send({ username: 'nouveau', password: 'temporaire1', newHouseholdName: 'famille' });
+      .send({ username: 'nouveau', password: 'Temporaire-1', newHouseholdName: 'famille' });
     expect(sameName.status).toBe(409);
     expect(await q(`SELECT 1 FROM users WHERE username = 'nouveau'`)).toEqual([]);
   });
