@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ensureAccountInOwnHousehold, signIn } from './helpers';
 
-const PASSWORD = 'shelf-focus-e2e-password';
+const PASSWORD = 'Shelf-focus-e2e-password-7!';
 const DAIRY = 'Produits laitiers et œufs';
 
 interface Place {

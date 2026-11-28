@@ -66,11 +66,11 @@ for (const size of SIZES) {
     await ensureAccountInOwnHousehold(
       baseURL,
       account,
-      'mot-de-passe-meubles',
+      'Mot-de-passe-meubles-7!',
       `Meubles ${tag} ${size.width}`,
     );
     await page.setViewportSize(size);
-    await signIn(page, account, 'mot-de-passe-meubles');
+    await signIn(page, account, 'Mot-de-passe-meubles-7!');
     await page.goto('/inventaire');
 
     // The creation sheet, opened from the last tile of the house.
@@ -159,9 +159,9 @@ test('accueil à 6 meubles : grille sur 2 colonnes, page qui défile, zéro viol
   const tag = tagOf(testInfo.project.name);
   const baseURL = testInfo.project.use.baseURL!;
   const account = `six-${tag}`;
-  await ensureAccountInOwnHousehold(baseURL, account, 'mot-de-passe-six', `Six meubles ${tag}`);
+  await ensureAccountInOwnHousehold(baseURL, account, 'Mot-de-passe-six-7!', `Six meubles ${tag}`);
   await page.setViewportSize({ width: 360, height: 740 });
-  await signIn(page, account, 'mot-de-passe-six');
+  await signIn(page, account, 'Mot-de-passe-six-7!');
   const client = await api(page, baseURL);
   const names = (await client.get<Place[]>('/api/locations')).map((p) => p.name);
   for (const extra of ['Frigo garage', 'Congélateur cave']) {
@@ -223,20 +223,20 @@ test('deux foyers : ce que l’un scanne et range, l’autre ne le voit nulle pa
   await ensureAccountInOwnHousehold(
     baseURL,
     `foyer-un-${tag}`,
-    'mot-de-passe-un',
+    'Mot-de-passe-un-7!',
     `Premier ${tag}`,
   );
   await ensureAccountInOwnHousehold(
     baseURL,
     `foyer-deux-${tag}`,
-    'mot-de-passe-deux',
+    'Mot-de-passe-deux-7!',
     `Second ${tag}`,
   );
 
   // Household 1 scans the product and puts it in its fridge.
   const one = await browser.newContext({ baseURL });
   const pageOne = await one.newPage();
-  await signIn(pageOne, `foyer-un-${tag}`, 'mot-de-passe-un');
+  await signIn(pageOne, `foyer-un-${tag}`, 'Mot-de-passe-un-7!');
   await scanAndAdd(pageOne, code, name);
   const [productOne] = (await (await pageOne.request.get(`/api/products?q=${word}`)).json()) as {
     id: number;
@@ -248,7 +248,7 @@ test('deux foyers : ce que l’un scanne et range, l’autre ne le voit nulle pa
   // Household 2 sees it nowhere: furniture, products, search, list, product page, history.
   const two = await browser.newContext({ baseURL });
   const pageTwo = await two.newPage();
-  await signIn(pageTwo, `foyer-deux-${tag}`, 'mot-de-passe-deux');
+  await signIn(pageTwo, `foyer-deux-${tag}`, 'Mot-de-passe-deux-7!');
   for (const path of [
     '/inventaire',
     `/produits/${productOne!.id}`,

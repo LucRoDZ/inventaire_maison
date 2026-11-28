@@ -126,10 +126,10 @@ test.describe('rendu des meubles ouverts', () => {
     await ensureAccountInOwnHousehold(
       testInfo.project.use.baseURL!,
       account,
-      'mot-de-passe-rendu',
+      'Mot-de-passe-rendu-7!',
       `Rendu ${tag}`,
     );
-    await signIn(page, account, 'mot-de-passe-rendu');
+    await signIn(page, account, 'Mot-de-passe-rendu-7!');
     const householdId = await householdOf(account);
     ids = [];
     for (const spec of renderFurniture(tag)) {

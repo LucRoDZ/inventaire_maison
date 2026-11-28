@@ -33,8 +33,8 @@ test('menu des meubles : renommer, icône, ordre, suppression avec transfert, fo
   test.setTimeout(120_000);
   const tag = TAG[testInfo.project.name as keyof typeof TAG];
   const account = `menus-${tag}`;
-  await ensureAccountInOwnHousehold(baseURL!, account, 'menus-mot-de-passe', `Menus ${tag}`);
-  await signIn(page, account, 'menus-mot-de-passe');
+  await ensureAccountInOwnHousehold(baseURL!, account, 'Menus-mot-de-passe-7!', `Menus ${tag}`);
+  await signIn(page, account, 'Menus-mot-de-passe-7!');
 
   // Something in the fridge, to delete it with its stock.
   const headers = { Origin: baseURL! };

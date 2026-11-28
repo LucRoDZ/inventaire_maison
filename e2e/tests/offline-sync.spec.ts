@@ -9,7 +9,7 @@ const headers = { Origin: baseURL };
 // Its own household and product: nothing it creates may show up in the other specs (shared database).
 const BARCODE = '3760009898981';
 const USER = 'offsync';
-const PASSWORD = 'offline-sync-e2e-password';
+const PASSWORD = 'Offline-sync-e2e-password-7!';
 
 async function signInOwnHousehold(page: Page) {
   await ensureAccountInOwnHousehold(baseURL, USER, PASSWORD, 'Foyer hors ligne');
