@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { households } from './households';
 
 export const users = pgTable(
@@ -15,6 +25,9 @@ export const users = pgTable(
     role: text().notNull().default('member'),
     disabledAt: timestamp('disabled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set by an admin reset: until the user picks a new password, only that change is allowed. */
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
+    passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
   },
   (t) => [
     // Usernames are unique whatever their case.
@@ -36,6 +49,8 @@ export const sessions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
     userAgent: text('user_agent'),
+    /** Client address when the session was created (null for sessions older than the column). */
+    ip: text(),
   },
   (t) => [
     index('sessions_user_id_idx').on(t.userId),
@@ -52,4 +67,30 @@ export const loginAttempts = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('login_attempts_lookup_idx').on(t.username, t.ip, t.createdAt)],
+);
+
+/**
+ * Security journal (sign-ins, password changes and resets, admin actions, push subscriptions).
+ * Never holds a secret; purged after AUDIT_RETENTION_DAYS. The username is kept as typed (lower
+ * case) so that failed sign-ins on unknown accounts are recorded too.
+ */
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    event: text().notNull(),
+    /** Account the event is about (null when unknown). No foreign key: the journal outlives rows. */
+    userId: integer('user_id'),
+    username: text(),
+    /** Admin who acted, for admin actions. */
+    actorId: integer('actor_id'),
+    ip: text(),
+    userAgent: text('user_agent'),
+    details: jsonb(),
+  },
+  (t) => [
+    index('audit_events_created_at_idx').on(t.createdAt),
+    index('audit_events_user_idx').on(t.userId, t.createdAt),
+  ],
 );

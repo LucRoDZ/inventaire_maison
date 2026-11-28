@@ -99,6 +99,7 @@ describe('migration', () => {
         'shopping_items',
         'push_subscriptions',
         'idempotency_keys',
+        'audit_events',
       ]),
     );
     const ext = await tmp.pool.query(`SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'`);
