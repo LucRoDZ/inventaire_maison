@@ -1,5 +1,6 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { InstallCapture } from '../components/pwa/InstallCapture';
 import { OfflineCallout } from '../components/pwa/OfflineCallout';
@@ -48,7 +49,10 @@ export const viewport: Viewport = {
   colorScheme: 'light',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Reading the request makes every page dynamic: each response gets the nonce of its own CSP
+  // (proxy.ts), which a page prerendered at build time could not carry.
+  await headers();
   return (
     <html lang="fr">
       <body className="font-sans">

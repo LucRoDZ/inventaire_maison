@@ -1,4 +1,4 @@
-import type { AuthUser } from '@inventaire/shared';
+import type { AuthUser, SessionDto } from '@inventaire/shared';
 import { ApiError, apiFetch } from './api';
 import { applyBadge } from './badge';
 import { clearAppCaches } from './clear-caches';
@@ -63,8 +63,18 @@ export function passwordErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) return 'Le mot de passe actuel est incorrect';
     if (error.status === 429) return 'Trop de tentatives, réessayez dans 15 minutes';
-    if (error.status === 400) return 'Le nouveau mot de passe doit faire de 8 à 128 caractères';
+    // The API explains which rule failed (policy, same password as before).
+    if (error.status === 400) return error.message;
     if (error.status === 0) return 'Impossible de joindre le serveur. Vérifiez votre connexion.';
   }
   return 'Une erreur est survenue. Réessayez.';
+}
+
+export function fetchSessions(): Promise<SessionDto[]> {
+  return apiFetch<SessionDto[]>('/auth/sessions');
+}
+
+/** Signs out every other device of the account; this one stays signed in. */
+export function revokeOtherSessions(): Promise<void> {
+  return apiFetch('/auth/sessions/revoke-others', { method: 'POST' });
 }

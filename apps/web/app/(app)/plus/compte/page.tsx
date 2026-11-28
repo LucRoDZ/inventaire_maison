@@ -3,6 +3,7 @@
 import { HapticsSetting } from '../../../../components/account/HapticsSetting';
 import { PushSetting } from '../../../../components/account/PushSetting';
 import { PasswordForm } from '../../../../components/account/PasswordForm';
+import { SessionsList } from '../../../../components/account/SessionsList';
 import { useCurrentUser } from '../../../../components/auth/AuthProvider';
 import { PendingSyncBadge } from '../../../../lib/offline';
 import { Screen } from '../../../../components/ui/Screen';
@@ -25,7 +26,9 @@ export default function ComptePage() {
       {user ? <PushSetting dataScope={user.dataScope} /> : null}
       <HapticsSetting />
       <h2 className="text-card-title mt-2">Changer le mot de passe</h2>
-      <PasswordForm />
+      {user ? <PasswordForm username={user.username} /> : null}
+      <h2 className="text-card-title mt-2">Appareils connectés</h2>
+      <SessionsList />
     </Screen>
   );
 }

@@ -29,6 +29,25 @@ describe('apiFetch', () => {
     expect(init.headers).not.toHaveProperty('Content-Type');
   });
 
+  it('sends an account that must change its password to that screen, with the error code', async () => {
+    fetchMock.mockResolvedValue(
+      json(403, {
+        code: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Vous devez choisir un nouveau mot de passe',
+      }),
+    );
+    const error = await apiFetch('/home').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe('PASSWORD_CHANGE_REQUIRED');
+    expect(assign).toHaveBeenCalledWith('/changer-mot-de-passe');
+  });
+
+  it('does not redirect on another 403', async () => {
+    fetchMock.mockResolvedValue(json(403, { message: 'Origine non autorisée' }));
+    await apiFetch('/home').catch(() => undefined);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('returns the parsed body', async () => {
     fetchMock.mockResolvedValue(json(200, { status: 'ok' }));
     expect(await apiFetch('/health')).toEqual({ status: 'ok' });
