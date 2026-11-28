@@ -16,6 +16,7 @@ const root: UserDto = {
   username: 'root',
   role: 'admin',
   disabled: false,
+  mustChangePassword: false,
   createdAt: 'x',
   household: famille,
 };
@@ -24,6 +25,7 @@ const marie: UserDto = {
   username: 'marie',
   role: 'member',
   disabled: false,
+  mustChangePassword: false,
   createdAt: 'x',
   household: famille,
 };
@@ -32,6 +34,7 @@ const paul: UserDto = {
   username: 'paul',
   role: 'member',
   disabled: true,
+  mustChangePassword: false,
   createdAt: 'x',
   household: famille,
 };
@@ -47,7 +50,12 @@ function makeApi(over: Partial<typeof UsersApi> = {}): typeof UsersApi {
       household: { id: householdId, name: 'Dupont' },
     })),
     createUser: vi.fn(async (input) => ({ ...marie, id: 9, ...input, disabled: false })),
-    resetUserPassword: vi.fn(async () => marie),
+    resetUserPassword: vi.fn(async () => ({
+      username: 'marie',
+      temporaryPassword: 'Tmp-Secret-42x',
+    })),
+    revokeAllSessions: vi.fn(async () => undefined),
+    fetchAuditEvents: vi.fn(async () => []),
     reactivateUser: vi.fn(async () => ({ ...paul, disabled: false })),
     deactivateUser: vi.fn(async () => undefined),
     ...over,
@@ -62,11 +70,23 @@ describe('AdminGate', () => {
   it('waits while the session is checked, refuses a member, accepts the admin', () => {
     const { rerender } = render(<AdminGate>secret</AdminGate>);
     expect(screen.queryByText('secret')).not.toBeInTheDocument();
-    current = { id: 2, username: 'marie', role: 'member', dataScope: 'scope-test' };
+    current = {
+      id: 2,
+      username: 'marie',
+      role: 'member',
+      dataScope: 'scope-test',
+      mustChangePassword: false,
+    };
     rerender(<AdminGate>secret</AdminGate>);
     expect(screen.getByRole('alert')).toHaveTextContent('Accès réservé à l’administrateur');
     expect(screen.queryByText('secret')).not.toBeInTheDocument();
-    current = { id: 1, username: 'root', role: 'admin', dataScope: 'scope-test' };
+    current = {
+      id: 1,
+      username: 'root',
+      role: 'admin',
+      dataScope: 'scope-test',
+      mustChangePassword: false,
+    };
     rerender(<AdminGate>secret</AdminGate>);
     expect(screen.getByText('secret')).toBeInTheDocument();
   });
@@ -87,7 +107,7 @@ describe('MembersAdmin', () => {
     await screen.findByRole('listitem', { name: 'marie' });
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Pseudo du nouveau membre'), 'Sophie');
-    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'temporaire1');
+    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'Zk7!vq-Lm2xP');
     await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
     // The household is mandatory.
     expect(screen.getByRole('alert')).toHaveTextContent('Choisissez le foyer du compte');
@@ -96,7 +116,7 @@ describe('MembersAdmin', () => {
     await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
     expect(api.createUser).toHaveBeenCalledWith({
       username: 'sophie',
-      password: 'temporaire1',
+      password: 'Zk7!vq-Lm2xP',
       role: 'member',
       householdId: 1,
     });
@@ -109,14 +129,20 @@ describe('MembersAdmin', () => {
     await screen.findByRole('listitem', { name: 'marie' });
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Pseudo du nouveau membre'), 'a b');
+    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'Zk7!vq-Lm2xP');
     await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Pseudo de 3 à 30 caractères');
     await user.clear(screen.getByLabelText('Pseudo du nouveau membre'));
     await user.type(screen.getByLabelText('Pseudo du nouveau membre'), 'sophie');
+    await user.clear(screen.getByLabelText('Mot de passe temporaire'));
     await user.type(screen.getByLabelText('Mot de passe temporaire'), 'court');
-    await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('de 8 à 128 caractères');
+    // A weak password keeps the submit disabled, and the criteria show what is missing.
+    expect(screen.getByRole('button', { name: 'Créer le membre' })).toBeDisabled();
+    expect(screen.getByText(/Une majuscule/).closest('li')).toHaveAttribute('data-ok', 'false');
     expect(api.createUser).not.toHaveBeenCalled();
+    await user.clear(screen.getByLabelText('Mot de passe temporaire'));
+    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'Zk7!vq-Lm2xP');
+    expect(screen.getByRole('button', { name: 'Créer le membre' })).toBeEnabled();
   });
 
   it('explains a 409 from the API', async () => {
@@ -127,7 +153,7 @@ describe('MembersAdmin', () => {
     await screen.findByRole('listitem', { name: 'marie' });
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Pseudo du nouveau membre'), 'marie');
-    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'temporaire1');
+    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'Zk7!vq-Lm2xP');
     await user.selectOptions(screen.getByLabelText('Foyer'), 'Dupont');
     await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ce pseudo existe déjà.');
@@ -157,19 +183,60 @@ describe('MembersAdmin', () => {
     expect(await within(row).findByText(/Membre · Actif/)).toBeInTheDocument();
   });
 
-  it('resets a password after checking its length', async () => {
+  it('shows the temporary password once, and it is gone after closing', async () => {
     const api = makeApi();
     render(<MembersAdmin currentUserId={1} loadHouseholds={loadHouseholds} api={api} />);
     const row = await screen.findByRole('listitem', { name: 'marie' });
     const user = userEvent.setup();
-    await user.click(within(row).getByRole('button', { name: 'Nouveau mot de passe' }));
-    await user.type(within(row).getByLabelText(/Nouveau mot de passe temporaire/), 'court');
-    await user.click(within(row).getByRole('button', { name: 'Enregistrer le mot de passe' }));
-    expect(within(row).getByRole('alert')).toHaveTextContent('de 8 à 128 caractères');
-    await user.type(within(row).getByLabelText(/Nouveau mot de passe temporaire/), '-plus-long');
-    await user.click(within(row).getByRole('button', { name: 'Enregistrer le mot de passe' }));
-    expect(api.resetUserPassword).toHaveBeenCalledWith(2, 'court-plus-long');
-    expect(await within(row).findByRole('status')).toHaveTextContent('sessions coupées');
+    expect(
+      within(screen.getByRole('listitem', { name: 'root' })).queryByRole('button', {
+        name: 'Réinitialiser le mot de passe',
+      }),
+    ).toBeNull();
+    await user.click(within(row).getByRole('button', { name: 'Réinitialiser le mot de passe' }));
+    expect(api.resetUserPassword).not.toHaveBeenCalled();
+    await user.click(within(row).getByRole('button', { name: 'Confirmer la réinitialisation' }));
+    expect(api.resetUserPassword).toHaveBeenCalledWith(2);
+    expect(await screen.findByText('Tmp-Secret-42x')).toBeInTheDocument();
+    expect(screen.getByText(/Ce mot de passe ne sera plus affiché/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'J’ai noté le mot de passe' }));
+    expect(screen.queryByText('Tmp-Secret-42x')).not.toBeInTheDocument();
+  });
+
+  it('flags an account that must change its password', async () => {
+    const api = makeApi({
+      fetchUsers: vi.fn(async () => [root, { ...marie, mustChangePassword: true }]),
+    });
+    render(<MembersAdmin currentUserId={1} loadHouseholds={loadHouseholds} api={api} />);
+    const row = await screen.findByRole('listitem', { name: 'marie' });
+    expect(row).toHaveTextContent('Mot de passe à changer');
+  });
+
+  it('signs everyone out after a confirmation, and lists the journal by page', async () => {
+    const events = Array.from({ length: 120 }, (_, i) => ({
+      id: i + 1,
+      createdAt: '2026-01-01T10:00:00Z',
+      event: i === 0 ? 'login.failure' : 'logout',
+      username: 'marie',
+      ip: '10.0.0.1',
+      userAgent: 'Mozilla/5.0',
+      details: null,
+    }));
+    const api = makeApi({ fetchAuditEvents: vi.fn(async () => events) });
+    render(<MembersAdmin currentUserId={1} loadHouseholds={loadHouseholds} api={api} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Déconnecter tout le monde' }));
+    expect(api.revokeAllSessions).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Confirmer la déconnexion de tous' }));
+    expect(api.revokeAllSessions).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Tous les autres appareils sont déconnectés.',
+    );
+    const journal = screen.getByRole('list', { name: 'Journal de sécurité' });
+    expect(within(journal).getAllByRole('listitem')).toHaveLength(50);
+    expect(journal).toHaveTextContent('Échec de connexion');
+    await user.click(screen.getByRole('button', { name: 'Voir plus' }));
+    expect(within(journal).getAllByRole('listitem')).toHaveLength(100);
   });
 
   it('shows the household of each account', async () => {
@@ -184,7 +251,7 @@ describe('MembersAdmin', () => {
     await screen.findByRole('listitem', { name: 'marie' });
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Pseudo du nouveau membre'), 'durand');
-    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'temporaire1');
+    await user.type(screen.getByLabelText('Mot de passe temporaire'), 'Zk7!vq-Lm2xP');
     await user.selectOptions(screen.getByLabelText('Foyer'), 'Nouveau foyer…');
     await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Nom du nouveau foyer');
@@ -192,7 +259,7 @@ describe('MembersAdmin', () => {
     await user.click(screen.getByRole('button', { name: 'Créer le membre' }));
     expect(api.createUser).toHaveBeenCalledWith({
       username: 'durand',
-      password: 'temporaire1',
+      password: 'Zk7!vq-Lm2xP',
       role: 'member',
       newHouseholdName: 'Foyer Durand',
     });

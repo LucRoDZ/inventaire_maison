@@ -1,4 +1,4 @@
-import type { UserCreateInput, UserDto } from '@inventaire/shared';
+import type { AuditEventDto, PasswordResetDto, UserCreateInput, UserDto } from '@inventaire/shared';
 import { apiFetch } from './api';
 
 export const fetchUsers = (): Promise<UserDto[]> => apiFetch<UserDto[]>('/users');
@@ -11,8 +11,17 @@ export const createUser = (input: UserCreateInput): Promise<UserDto> =>
 export const moveUser = (id: number, householdId: number): Promise<UserDto> =>
   apiFetch<UserDto>(`/users/${id}`, { method: 'PATCH', body: { householdId } });
 
-export const resetUserPassword = (id: number, password: string): Promise<UserDto> =>
-  apiFetch<UserDto>(`/users/${id}`, { method: 'PATCH', body: { password } });
+/** A temporary password, returned once: the caller must never keep it. */
+export const resetUserPassword = (id: number): Promise<PasswordResetDto> =>
+  apiFetch<PasswordResetDto>(`/users/${id}/password-reset`, { method: 'POST' });
+
+/** Closes every session but the admin's own (204). */
+export const revokeAllSessions = (): Promise<void> =>
+  apiFetch('/users/sessions/revoke-all', { method: 'POST' });
+
+/** The security journal, newest first (200 lines at most). */
+export const fetchAuditEvents = (): Promise<AuditEventDto[]> =>
+  apiFetch<AuditEventDto[]>('/users/audit-events');
 
 export const reactivateUser = (id: number): Promise<UserDto> =>
   apiFetch<UserDto>(`/users/${id}`, { method: 'PATCH', body: { disabled: false } });
