@@ -235,6 +235,7 @@ function MemberRow({
     try {
       setIssued(await api.resetUserPassword(user.id));
       setMode('idle');
+      onChanged({ ...user, mustChangePassword: true });
     } catch (caught) {
       setNotice({ kind: 'error', text: messageOf(caught) });
     }
@@ -244,6 +245,10 @@ function MemberRow({
   function closeIssued() {
     setIssued(null);
     setCopied(false);
+    // The confirmation button is gone: the focus goes back to the reset action of the row.
+    requestAnimationFrame(() =>
+      row.current?.querySelector<HTMLElement>('[data-reset-trigger]')?.focus(),
+    );
   }
 
   return (
@@ -360,7 +365,12 @@ function MemberRow({
             </Button>
           ) : null}
           {!isSelf && !user.disabled ? (
-            <Button variant="secondary" className="px-0!" onClick={() => setMode('reset')}>
+            <Button
+              variant="secondary"
+              className="px-0!"
+              data-reset-trigger=""
+              onClick={() => setMode('reset')}
+            >
               Réinitialiser le mot de passe
             </Button>
           ) : null}
@@ -397,9 +407,13 @@ function MemberRow({
               <Button
                 variant="outline"
                 onClick={() => {
-                  void Promise.resolve(
-                    navigator.clipboard?.writeText(issued.temporaryPassword),
-                  ).then(
+                  // Without the clipboard API (plain http, old browser) the text is selected instead.
+                  if (!navigator.clipboard) {
+                    const output = row.current?.querySelector('output');
+                    if (output) window.getSelection()?.selectAllChildren(output);
+                    return;
+                  }
+                  navigator.clipboard.writeText(issued.temporaryPassword).then(
                     () => setCopied(true),
                     () => undefined,
                   );

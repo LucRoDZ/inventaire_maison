@@ -7,7 +7,7 @@ import { assertPasswordPolicy } from '../auth/password-policy';
 import { lockUser } from '../auth/user-lock';
 import { DB, type Database, type Executor, type Transaction } from '../database/database.module';
 import { households, pushSubscriptions, users } from '../database/schema';
-import { TenantDb } from '../database/tenant-db';
+import { bindHousehold } from '../database/tenant-db';
 import { HOUSEHOLD_NOT_FOUND, HouseholdsService } from '../households/households.service';
 
 type UserRow = typeof users.$inferSelect;
@@ -37,7 +37,6 @@ export class UsersService {
     @Inject(PasswordService) private readonly passwords: PasswordService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(HouseholdsService) private readonly households: HouseholdsService,
-    @Inject(TenantDb) private readonly tenant: TenantDb,
   ) {}
 
   async list(): Promise<UserDto[]> {
@@ -114,9 +113,12 @@ export class UsersService {
         const [changed] = await tx.update(users).set(set).where(eq(users.id, id)).returning();
         updated = changed ?? row;
       }
-      // Another household (another inventory) cuts every open session.
+      // Another household (another inventory) cuts every open session, and the devices stop
+      // receiving the summary of the former household.
       if (moves) {
         await this.sessions.deleteForUser(id, undefined, tx);
+        await bindHousehold(tx, row.householdId);
+        await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id));
       }
       const [household] = await tx
         .select({ name: households.name })
@@ -132,7 +134,7 @@ export class UsersService {
    */
   async deactivate(actorId: number, id: number): Promise<void> {
     if (id === actorId) throw new ConflictException(SELF);
-    const householdId = await this.db.transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       await this.lockAdmins(tx, id);
       const row = await this.get(tx, id);
       if (row.disabledAt === null) {
@@ -140,11 +142,14 @@ export class UsersService {
         await tx.update(users).set({ disabledAt: new Date() }).where(eq(users.id, id));
       }
       await this.sessions.deleteForUser(id, undefined, tx);
-      return row.householdId;
+      // Push subscriptions are row-level secured by household: each household is bound in turn,
+      // so that rows left in a former household (account moved earlier) go too.
+      const all = await tx.select({ id: households.id }).from(households);
+      for (const household of all) {
+        await bindHousehold(tx, household.id);
+        await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id));
+      }
     });
-    await this.tenant.forHousehold(householdId, (tx) =>
-      tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id)),
-    );
   }
 
   /** The account a reset targets: an active account other than the admin's own. */

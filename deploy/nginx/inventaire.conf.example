@@ -11,7 +11,6 @@
 # is included inside the http block of the shared nginx). 5 requests per minute with a burst of
 # 5, on top of the throttle of the API itself (per username and per address).
 limit_req_zone $binary_remote_addr zone=inventaire_auth:10m rate=5r/m;
-limit_req_status 429;
 
 server {
     listen 80;
@@ -56,6 +55,8 @@ server {
     # client: the API keys its throttle and its journal on it.
     location ~ ^/api/auth/(login|password)$ {
         limit_req zone=inventaire_auth burst=5 nodelay;
+        # Here and not at the http level: the other sites of the shared nginx keep their own code.
+        limit_req_status 429;
         proxy_pass $inv_api;
         proxy_set_header X-Proxy-Secret "REMPLACER_PAR_PROXY_SECRET";
         proxy_set_header Host $host;

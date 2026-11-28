@@ -41,6 +41,7 @@ function as(cookie: string) {
     get: (url: string) => agent.get(url).set('Cookie', cookie),
     post: (url: string) => agent.post(url).set('Origin', ORIGIN).set('Cookie', cookie),
     delete: (url: string) => agent.delete(url).set('Origin', ORIGIN).set('Cookie', cookie),
+    patch: (url: string) => agent.patch(url).set('Origin', ORIGIN).set('Cookie', cookie),
   };
 }
 
@@ -350,7 +351,8 @@ describe('security journal', () => {
     expect(rows.map((r) => [r.event, r.username, r.user_agent])).toEqual([
       ['login.success', 'membre', 'Telephone/1.0'],
       ['login.failure', 'membre', 'Pirate/2.0'],
-      ['login.failure', 'inconnu', 'Pirate/2.0'],
+      // What was typed for an unknown account may be a password: it is not kept.
+      ['login.failure', null, 'Pirate/2.0'],
     ]);
     for (const row of rows) expect(row.ip).toBeTruthy();
     const all = JSON.stringify(rows);
@@ -389,7 +391,42 @@ describe('security journal', () => {
   });
 });
 
+describe('long passwords', () => {
+  it('signs in with a 128-character password made of emoji (characters, not UTF-16 units)', async () => {
+    const password = 'Aa1!' + '\u{1F96B}'.repeat(124);
+    expect([...password]).toHaveLength(128);
+    await createUser(app, { username: 'emoji', password });
+    expect((await attempt('emoji', password)).status).toBe(200);
+  });
+});
+
 describe('deactivation', () => {
+  it('also deletes the subscriptions left in a former household', async () => {
+    const member = await login('membre');
+    await as(member)
+      .post('/api/push/subscriptions')
+      .send({ endpoint: 'https://push.example.test/old', keys: { p256dh: 'k', auth: 'a' } });
+    const [beta] = await q<{ id: number }>(`SELECT id FROM households WHERE name = 'Foyer Beta'`);
+    const admin = await login('root');
+    // The move already drops the subscription of the former household.
+    expect(
+      (await as(admin).patch(`/api/users/${memberId}`).send({ householdId: beta!.id })).status,
+    ).toBe(200);
+    expect(await q('SELECT 1 FROM push_subscriptions WHERE user_id = $1', [memberId])).toHaveLength(
+      0,
+    );
+    // A row left behind by an older version of the move goes at deactivation.
+    await q(
+      `INSERT INTO push_subscriptions (household_id, user_id, endpoint, p256dh, auth)
+       VALUES ($1, $2, 'https://push.example.test/left', 'k', 'a')`,
+      [HOUSEHOLD, memberId],
+    );
+    expect((await as(admin).delete(`/api/users/${memberId}`)).status).toBe(204);
+    expect(await q('SELECT 1 FROM push_subscriptions WHERE user_id = $1', [memberId])).toHaveLength(
+      0,
+    );
+  });
+
   it('deletes the push subscriptions of the account', async () => {
     const member = await login('membre');
     await as(member)

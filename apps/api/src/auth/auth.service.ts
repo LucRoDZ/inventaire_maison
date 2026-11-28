@@ -70,6 +70,9 @@ export class AuthService {
         event: 'login.failure',
         userId: row?.id ?? null,
         ...journal,
+        // What was typed for an unknown account may be a password typed in the wrong field: it is
+        // not kept.
+        username: row ? key : null,
         details: { reason: row ? 'disabled' : 'unknown_user' },
       });
       throw new UnauthorizedException(LOGIN_FAILURE_MESSAGE);

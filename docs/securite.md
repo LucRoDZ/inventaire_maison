@@ -49,7 +49,7 @@ Effet au déploiement : le cookie change de nom (`__Host-inv_session`), donc **t
    ```
 
 2. **Déploiement** : `./deploy.sh`. La migration 0006 s'applique au démarrage de l'API.
-3. **nginx** : reporter dans `/opt/proxy/conf.d/inventaire.conf` les changements de `deploy/nginx/inventaire.conf.example` : les deux lignes `limit_req_zone` et `limit_req_status` en tête, `server_tokens off`, les en-têtes, le bloc `location ~ ^/api/auth/(login|password)$`, et `X-Forwarded-For $remote_addr` dans chaque bloc. Puis `docker exec easyq-nginx-1 nginx -t && docker exec easyq-nginx-1 nginx -s reload`.
+3. **nginx** : reporter dans `/opt/proxy/conf.d/inventaire.conf` les changements de `deploy/nginx/inventaire.conf.example` : la ligne `limit_req_zone` en tête, `server_tokens off`, les en-têtes, le bloc `location ~ ^/api/auth/(login|password)$`, et `X-Forwarded-For $remote_addr` dans chaque bloc. Puis `docker exec easyq-nginx-1 nginx -t && docker exec easyq-nginx-1 nginx -s reload`.
 4. **Vérifications** :
    - connexion admin, page Compte (appareils connectés), Administration › Comptes (journal) ;
    - changement de mot de passe d'un compte de test ;

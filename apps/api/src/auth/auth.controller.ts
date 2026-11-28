@@ -22,7 +22,11 @@ import { SessionService } from './session.service';
 
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(64),
-  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  // UTF-16 units, the policy counts characters: room for 128 characters of any kind.
+  password: z
+    .string()
+    .min(1)
+    .max(PASSWORD_MAX_LENGTH * 4),
 });
 
 // Length only here: the policy itself (with its French message) is applied by the service.

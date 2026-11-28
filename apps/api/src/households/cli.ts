@@ -83,7 +83,13 @@ async function run(): Promise<void> {
   });
   try {
     const passwordHash = await app.get(PasswordService).hash(password);
-    const created = await app.get(HouseholdsService).createWithAdmin(name, username, passwordHash);
+    const created = await app.get(HouseholdsService).createWithAdmin(
+      name,
+      username,
+      passwordHash,
+      // A generated password is shown on screen: it must be replaced at the first sign-in.
+      generated,
+    );
     console.log(`Foyer « ${created.name} » créé avec le compte administrateur « ${username} ».`);
     if (generated) {
       // Shown once, never stored in clear nor written to a log.

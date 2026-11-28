@@ -1,5 +1,5 @@
 import type { AuthUser, UserDto } from '@inventaire/shared';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
@@ -199,8 +199,32 @@ describe('MembersAdmin', () => {
     expect(api.resetUserPassword).toHaveBeenCalledWith(2);
     expect(await screen.findByText('Tmp-Secret-42x')).toBeInTheDocument();
     expect(screen.getByText(/Ce mot de passe ne sera plus affiché/)).toBeInTheDocument();
+    // The row shows at once that a change is pending.
+    expect(row).toHaveTextContent('Mot de passe à changer');
     await user.click(screen.getByRole('button', { name: 'J’ai noté le mot de passe' }));
     expect(screen.queryByText('Tmp-Secret-42x')).not.toBeInTheDocument();
+    // The focus goes back to the reset action of the row.
+    await waitFor(() =>
+      expect(
+        within(row).getByRole('button', { name: 'Réinitialiser le mot de passe' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('says « Copié » only when the clipboard took the password', async () => {
+    const api = makeApi();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<MembersAdmin currentUserId={1} loadHouseholds={loadHouseholds} api={api} />);
+    const row = await screen.findByRole('listitem', { name: 'marie' });
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(within(row).getByRole('button', { name: 'Réinitialiser le mot de passe' }));
+    await user.click(within(row).getByRole('button', { name: 'Confirmer la réinitialisation' }));
+    await user.click(await screen.findByRole('button', { name: 'Copier' }));
+    expect(writeText).toHaveBeenCalledWith('Tmp-Secret-42x');
+    expect(await screen.findByRole('button', { name: 'Copié' })).toBeInTheDocument();
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
   });
 
   it('flags an account that must change its password', async () => {
