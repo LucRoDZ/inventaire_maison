@@ -6,6 +6,7 @@ import {
   pushCode,
   signIn,
   openScanner,
+  skipPasswordChange,
 } from './helpers';
 
 /**
@@ -323,14 +324,15 @@ test('console : l’admin crée « Foyer Dupont » et un compte dedans ; ce comp
 
   await page.goto('/plus/administration/membres');
   await page.getByLabel('Pseudo du nouveau membre').fill(account);
-  await page.getByLabel('Mot de passe temporaire').fill('temporaire-dupont');
+  await page.getByLabel('Mot de passe temporaire').fill('Temporaire-Dupont-7!');
   await page.getByLabel('Foyer', { exact: true }).selectOption({ label: household });
   await page.getByRole('button', { name: 'Créer le membre' }).click();
   await expect(page.getByRole('listitem', { name: account })).toContainText(`Foyer : ${household}`);
+  await skipPasswordChange(account);
 
   const other = await browser.newContext({ baseURL });
   const member = await other.newPage();
-  await signIn(member, account, 'temporaire-dupont');
+  await signIn(member, account, 'Temporaire-Dupont-7!');
   await member.goto('/inventaire');
   for (const name of ['Garde-manger', 'Frigo', 'Congélateur', 'Cave']) {
     await expect(
@@ -355,7 +357,13 @@ test('console : l’admin crée « Foyer Dupont » et un compte dedans ; ce comp
   }
   const me = await (await member.request.get('/api/auth/me')).json();
   // `dataScope` is an opaque hash of account and household (decision P4.4), never the household.
-  expect(Object.keys(me).sort()).toEqual(['dataScope', 'id', 'role', 'username']);
+  expect(Object.keys(me).sort()).toEqual([
+    'dataScope',
+    'id',
+    'mustChangePassword',
+    'role',
+    'username',
+  ]);
   expect(me.dataScope).toMatch(/^[0-9a-f]{32}$/);
   expect(JSON.stringify(me)).not.toMatch(/household|foyer/i);
   await other.close();

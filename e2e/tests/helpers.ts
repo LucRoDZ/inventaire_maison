@@ -182,8 +182,14 @@ export async function ensureAccountInOwnHousehold(
   } finally {
     await api.dispose();
   }
-  // An account made by the admin must change its password at its first sign-in: these fixture
-  // accounts skip that step (the forced change has its own test).
+  await skipPasswordChange(username);
+}
+
+/**
+ * An account made by the admin must change its password at its first sign-in: fixture accounts
+ * skip that step (the forced change has its own test, in scan.spec.ts).
+ */
+export async function skipPasswordChange(username: string): Promise<void> {
   const client = new pg.Client({ connectionString: e2eDatabaseUrl() });
   await client.connect();
   try {

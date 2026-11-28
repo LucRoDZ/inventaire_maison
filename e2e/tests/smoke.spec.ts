@@ -30,7 +30,15 @@ test('robots.txt interdit tout et les en-têtes de confidentialité et de sécur
 
   const login = await request.get('/connexion');
   expect(login.headers()['x-robots-tag']).toContain('noindex');
-  expect(login.headers()['permissions-policy']).toBe('camera=(self)');
+  expect(login.headers()['permissions-policy']).toContain('camera=(self)');
+  expect(login.headers()['permissions-policy']).toContain('microphone=()');
+  expect(login.headers()['x-frame-options']).toBe('DENY');
+  // A strict CSP with a fresh nonce on every page.
+  const csp = login.headers()['content-security-policy'] ?? '';
+  expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+  expect(csp).toContain("frame-ancestors 'none'");
+  const again = await request.get('/connexion');
+  expect(again.headers()['content-security-policy']).not.toBe(csp);
   expect(login.headers()['x-content-type-options']).toBe('nosniff');
   expect(login.headers()['referrer-policy']).toBe('same-origin');
   expect(login.headers()['x-powered-by']).toBeUndefined();
