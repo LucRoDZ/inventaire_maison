@@ -219,7 +219,13 @@ const checks: Record<string, Check> = {
       .post('/api/auth/login')
       .set('Origin', ORIGIN)
       .send({ username: 'alice', password: 'motdepasse1' });
-    expect(Object.keys(res.body).sort()).toEqual(['dataScope', 'id', 'role', 'username']);
+    expect(Object.keys(res.body).sort()).toEqual([
+      'dataScope',
+      'id',
+      'mustChangePassword',
+      'role',
+      'username',
+    ]);
     assertNoHousehold(res.body, 'login');
   },
   'POST /api/auth/logout': async () => {
@@ -230,12 +236,40 @@ const checks: Record<string, Check> = {
   'GET /api/auth/me': async (client, who) => {
     const res = await client.get('/api/auth/me');
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body).sort()).toEqual(['dataScope', 'id', 'role', 'username']);
+    expect(Object.keys(res.body).sort()).toEqual([
+      'dataScope',
+      'id',
+      'mustChangePassword',
+      'role',
+      'username',
+    ]);
     assertNoHousehold(res.body, `${who} me`);
   },
   'POST /api/auth/password': async (client) => {
     // An invalid body changes nothing; the route has no household data.
     expect((await client.post('/api/auth/password').send({})).status).toBe(400);
+  },
+  'GET /api/auth/sessions': async (client, who) => {
+    // Only the sessions of the account itself, never those of another account or household.
+    const res = await client.get('/api/auth/sessions');
+    expect(res.status).toBe(200);
+    const { username } = (await client.get('/api/auth/me')).body as { username: string };
+    const own = await q<{ n: string }>(
+      'SELECT count(*) AS n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username = $1',
+      [username],
+    );
+    expect(res.body).toHaveLength(Number(own[0]!.n));
+    assertNoHousehold(res.body, `${who} sessions`);
+  },
+  'POST /api/auth/sessions/revoke-others': async () => {
+    const throwaway = await login('alice');
+    const others = () =>
+      q("SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username <> 'alice'");
+    const before = (await others()).length;
+    // From a fresh session: alice's other sessions go, nobody else's.
+    expect((await as(throwaway).post('/api/auth/sessions/revoke-others')).status).toBe(204);
+    expect((await others()).length).toBe(before);
+    alice = throwaway;
   },
 
   // Household data: an id of B is unknown to A.
@@ -648,6 +682,9 @@ const CONSOLE: Record<string, (client: Client) => Promise<request.Response>> = {
     c.post('/api/users').send({ username: 'pirate', password: 'motdepasse1', householdId: A }),
   'PATCH /api/users/:id': (c) => c.patch('/api/users/1').send({ householdId: B }),
   'DELETE /api/users/:id': (c) => c.delete('/api/users/1'),
+  'GET /api/users/audit-events': (c) => c.get('/api/users/audit-events'),
+  'POST /api/users/sessions/revoke-all': (c) => c.post('/api/users/sessions/revoke-all'),
+  'POST /api/users/:id/password-reset': (c) => c.post('/api/users/1/password-reset'),
   'GET /api/admin/households': (c) => c.get('/api/admin/households'),
   'POST /api/admin/households': (c) => c.post('/api/admin/households').send({ name: 'Pirate' }),
   'PATCH /api/admin/households/:id': (c) =>
@@ -815,7 +852,7 @@ describe('isolation of the households, route by route', () => {
         () =>
           as(alice)
             .post('/api/auth/password')
-            .send({ currentPassword: 'x', newPassword: 'motdepasse2', householdId: B }),
+            .send({ currentPassword: 'x', newPassword: 'Nouveau-Mdp-9', householdId: B }),
       ],
     ];
     for (const [route, send] of attempts) {

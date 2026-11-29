@@ -71,3 +71,32 @@ describe('client address with PROXY_SECRET set', () => {
     expect((await login('192.0.2.8', SECRET)).status).toBe(401);
   });
 });
+
+describe('request limits and security headers', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('refuses a JSON body over 256 kB with 413', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ username: 'x', password: 'y', pad: 'a'.repeat(300 * 1024) }));
+    expect(res.status).toBe(413);
+  });
+
+  it('sends the security headers and no X-Powered-By', async () => {
+    const res = await request(app.getHttpServer()).get('/api/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(res.headers['referrer-policy']).toBe('same-origin');
+  });
+});

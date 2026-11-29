@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import { randomBytes } from 'node:crypto';
 import { Writable } from 'node:stream';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
@@ -9,9 +8,12 @@ import {
   HOUSEHOLD_NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  passwordFailures,
+  passwordPolicyMessage,
   USERNAME_PATTERN,
 } from '@inventaire/shared';
 import { PasswordService } from '../auth/password.service';
+import { generateTemporaryPassword } from '../auth/temporary-password';
 import { ClockModule } from '../common/clock';
 import { ConfigModule } from '../config/config.module';
 import { loadLocalEnv } from '../config/load-env';
@@ -42,7 +44,7 @@ async function askPassword(): Promise<string> {
   });
   const rl = createInterface({ input: process.stdin, output, terminal: true });
   const question = rl.question(
-    `Mot de passe (${PASSWORD_MIN_LENGTH} à ${PASSWORD_MAX_LENGTH} caractères, vide pour en générer un) : `,
+    `Mot de passe (${PASSWORD_MIN_LENGTH} à ${PASSWORD_MAX_LENGTH} caractères, minuscule, majuscule, chiffre et caractère spécial ; vide pour en générer un) : `,
   );
   muted = true;
   const answer = await question;
@@ -72,17 +74,22 @@ async function run(): Promise<void> {
   }
   let password = await askPassword();
   const generated = password === '';
-  if (generated) password = randomBytes(12).toString('base64url');
-  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
-    throw new Error(`Mot de passe de ${PASSWORD_MIN_LENGTH} à ${PASSWORD_MAX_LENGTH} caractères.`);
-  }
+  if (generated) password = generateTemporaryPassword(username);
+  const failures = passwordFailures(password, username);
+  if (failures.length > 0) throw new Error(`${passwordPolicyMessage(failures)}.`);
 
   const app = await NestFactory.createApplicationContext(HouseholdCliModule, {
     logger: ['error', 'warn'],
   });
   try {
     const passwordHash = await app.get(PasswordService).hash(password);
-    const created = await app.get(HouseholdsService).createWithAdmin(name, username, passwordHash);
+    const created = await app.get(HouseholdsService).createWithAdmin(
+      name,
+      username,
+      passwordHash,
+      // A generated password is shown on screen: it must be replaced at the first sign-in.
+      generated,
+    );
     console.log(`Foyer « ${created.name} » créé avec le compte administrateur « ${username} ».`);
     if (generated) {
       // Shown once, never stored in clear nor written to a log.

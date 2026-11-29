@@ -659,8 +659,8 @@ test('mot de passe : changement depuis Compte, puis reconnexion', async ({ page 
   await expect(page.getByText(member, { exact: true })).toBeVisible();
 
   await page.getByLabel('Mot de passe actuel').fill('mauvais-mot-de-passe');
-  await page.getByLabel('Nouveau mot de passe', { exact: true }).fill('nouveau-mot-de-passe');
-  await page.getByLabel('Confirmer le nouveau mot de passe').fill('nouveau-mot-de-passe');
+  await page.getByLabel('Nouveau mot de passe', { exact: true }).fill('Nouveau-Mot-2026!');
+  await page.getByLabel('Confirmer le nouveau mot de passe').fill('Nouveau-Mot-2026!');
   await page.getByRole('button', { name: 'Changer le mot de passe' }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Le mot de passe actuel est incorrect' }),
@@ -681,7 +681,7 @@ test('mot de passe : changement depuis Compte, puis reconnexion', async ({ page 
   await expect(
     page.getByRole('alert').filter({ hasText: 'Pseudo ou mot de passe incorrect' }),
   ).toBeVisible();
-  await signIn(page, member, 'nouveau-mot-de-passe');
+  await signIn(page, member, 'Nouveau-Mot-2026!');
 });
 
 const MEMBER_ADMIN = { 'chromium-mobile': 'camille', 'webkit-mobile': 'hugo' } as const;
@@ -695,16 +695,34 @@ test('administration : l’admin crée un membre qui se connecte, puis le désac
   await page.goto('/plus/administration/membres');
   await expect(page.getByRole('heading', { name: 'Comptes', level: 1 })).toBeVisible();
   await page.getByLabel('Pseudo du nouveau membre').fill(member);
+  // A weak password cannot be submitted: the rules are shown as they are met.
   await page.getByLabel('Mot de passe temporaire').fill('temporaire-1234');
+  await expect(page.getByRole('button', { name: 'Créer le membre' })).toBeDisabled();
+  await page.getByLabel('Mot de passe temporaire').fill('Temporaire-1234!');
   await page.getByLabel('Foyer', { exact: true }).selectOption({ label: 'Famille' });
   await page.getByRole('button', { name: 'Créer le membre' }).click();
   const row = page.getByRole('listitem', { name: member });
   await expect(row).toContainText('Membre · Actif');
+  await expect(row).toContainText('Mot de passe à changer');
 
-  // The new member signs in, and a member cannot open the administration.
+  // The new member signs in, must first choose a password of their own, then cannot open the
+  // administration.
   const other = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
   const memberPage = await other.newPage();
-  await signIn(memberPage, member, 'temporaire-1234');
+  await memberPage.goto('/connexion');
+  await waitForHydration(memberPage);
+  await memberPage.getByLabel('Pseudo').fill(member);
+  await memberPage.getByLabel('Mot de passe').fill('Temporaire-1234!');
+  await memberPage.getByRole('button', { name: 'Se connecter' }).click();
+  await memberPage.waitForURL(/\/changer-mot-de-passe$/);
+  // Any other screen leads back to the forced change.
+  await memberPage.goto('/inventaire');
+  await memberPage.waitForURL(/\/changer-mot-de-passe$/);
+  await memberPage.getByLabel('Mot de passe temporaire').fill('Temporaire-1234!');
+  await memberPage.getByLabel('Nouveau mot de passe', { exact: true }).fill('Choisi-Par-Moi-7');
+  await memberPage.getByLabel('Confirmer le nouveau mot de passe').fill('Choisi-Par-Moi-7');
+  await memberPage.getByRole('button', { name: 'Changer le mot de passe' }).click();
+  await memberPage.waitForURL(/\/inventaire(\?|$)/);
   await memberPage.goto('/plus/administration/membres');
   await expect(memberPage.getByText('Accès réservé à l’administrateur').first()).toBeVisible();
 
@@ -714,7 +732,7 @@ test('administration : l’admin crée un membre qui se connecte, puis le désac
   await expect(row).toContainText('Membre · Désactivé');
   await memberPage.goto('/connexion');
   await memberPage.getByLabel('Pseudo').fill(member);
-  await memberPage.getByLabel('Mot de passe').fill('temporaire-1234');
+  await memberPage.getByLabel('Mot de passe').fill('Choisi-Par-Moi-7');
   await memberPage.getByRole('button', { name: 'Se connecter' }).click();
   await expect(
     memberPage.getByRole('alert').filter({ hasText: 'Pseudo ou mot de passe incorrect' }),

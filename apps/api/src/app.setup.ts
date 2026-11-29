@@ -14,7 +14,14 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   // Household data is never kept by a browser or a proxy (a shared phone, the back button after a
   // logout). The image route replaces it with `private, no-cache` and an ETag.
   'Cache-Control': 'private, no-store',
+  // The API never serves a page: nothing may run, load or frame its answers.
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+  'Cross-Origin-Resource-Policy': 'same-origin',
 };
+
+/** Largest JSON body accepted (a sync batch of 100 operations fits easily); images use multer. */
+export const JSON_BODY_LIMIT = '256kb';
 
 const FORWARDED_HEADERS = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host'] as const;
 
@@ -52,6 +59,8 @@ export function configureApp(app: INestApplication): void {
       next();
     },
   );
+  express.useBodyParser('json', { limit: JSON_BODY_LIMIT });
+  express.useBodyParser('urlencoded', { limit: '16kb', extended: false });
   app.setGlobalPrefix('api');
   app.use(cookieParser());
 }

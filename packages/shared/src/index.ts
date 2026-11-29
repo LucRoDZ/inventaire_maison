@@ -5,6 +5,7 @@ export * from './comfort';
 export * from './home';
 export * from './households';
 export * from './locations';
+export * from './password-policy';
 export * from './products';
 export * from './quick-entry';
 export * from './scan';

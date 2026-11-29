@@ -31,6 +31,7 @@ Cherche le titre avec `grep -n "^## \|^### " <fichier>`, puis lis la plage de li
 | Phase 3 : vagues, avancement | `docs/phase-3.md` | tableau en tête |
 | Phase 5 : contrat, avancement, décisions | `docs/phase-5.md` | tableau en tête |
 | Phase 6 : contrat, avancement, décisions | `docs/phase-6.md` | tableau en tête |
+| Sécurité : mots de passe, sessions, journal, mise en production | `docs/securite.md` | tableau en tête |
 
 ## Stack (imposée)
 - Front : Next.js (App Router), TypeScript, Tailwind, PWA.

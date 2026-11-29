@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ensureAccountInOwnHousehold, signIn } from './helpers';
 
-const PASSWORD = 'phase-4-ui-e2e-password';
+const PASSWORD = 'Phase-4-ui-e2e-password-7!';
 const DAIRY = 'Produits laitiers et œufs';
 
 interface Place {

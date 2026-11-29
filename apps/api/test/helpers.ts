@@ -69,7 +69,9 @@ async function ensureHousehold(id: number, name: string): Promise<void> {
 
 /** Empties the tables touched by authentication tests; household 1 exists afterwards. */
 export async function resetAuth(): Promise<void> {
-  await ownerPool().query('TRUNCATE sessions, login_attempts, users RESTART IDENTITY CASCADE');
+  await ownerPool().query(
+    'TRUNCATE sessions, login_attempts, audit_events, users RESTART IDENTITY CASCADE',
+  );
   await ensureHousehold(HOUSEHOLD, 'Famille');
 }
 
@@ -77,7 +79,7 @@ export async function resetAuth(): Promise<void> {
 export async function resetAll(): Promise<void> {
   await ownerPool().query(
     `TRUNCATE stock_movements, stock_items, products, off_category_map, categories, shelves,
-      locations, sessions, login_attempts, users, households RESTART IDENTITY CASCADE`,
+      locations, sessions, login_attempts, audit_events, users, households RESTART IDENTITY CASCADE`,
   );
   await ensureHousehold(HOUSEHOLD, 'Famille');
 }

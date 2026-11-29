@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Req } from '@nes
 import type { PushPublicKeyDto, PushSubscriptionInput } from '@inventaire/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { AuditService } from '../audit/audit.service';
+import { clientInfo } from '../auth/auth.controller';
 import { parseBody } from '../common/validation';
 import { PushService } from './push.service';
 
@@ -20,7 +22,25 @@ const INVALID = 'Abonnement invalide : adresse et clés requises';
 
 @Controller('push')
 export class PushController {
-  constructor(@Inject(PushService) private readonly push: PushService) {}
+  constructor(
+    @Inject(PushService) private readonly push: PushService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  /** The push service host only: the endpoint path is a capability and stays out of the journal. */
+  private async journal(
+    req: Request,
+    event: 'push.subscribe' | 'push.unsubscribe',
+    endpoint: string,
+  ) {
+    await this.audit.record({
+      event,
+      userId: req.user!.id,
+      username: req.user!.username,
+      ...clientInfo(req),
+      details: { service: new URL(endpoint).host },
+    });
+  }
 
   @Get('public-key')
   publicKey(): PushPublicKeyDto {
@@ -32,6 +52,7 @@ export class PushController {
   async subscribe(@Body() body: unknown, @Req() req: Request): Promise<void> {
     const input: PushSubscriptionInput = parseBody(subscribeSchema, body, INVALID);
     await this.push.subscribe(req.user!.id, input);
+    await this.journal(req, 'push.subscribe', input.endpoint);
   }
 
   @Delete('subscriptions')
@@ -39,5 +60,6 @@ export class PushController {
   async unsubscribe(@Body() body: unknown, @Req() req: Request): Promise<void> {
     const { endpoint: target } = parseBody(unsubscribeSchema, body, INVALID);
     await this.push.unsubscribe(req.user!.id, target);
+    await this.journal(req, 'push.unsubscribe', target);
   }
 }

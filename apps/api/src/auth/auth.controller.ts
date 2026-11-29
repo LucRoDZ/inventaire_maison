@@ -9,24 +9,33 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import type { AuthUser } from '@inventaire/shared';
+import { PASSWORD_MAX_LENGTH, type AuthUser, type SessionDto } from '@inventaire/shared';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@inventaire/shared';
+import { AuditService } from '../audit/audit.service';
 import { AuthCookieService } from './auth-cookie.service';
-import { AuthService } from './auth.service';
+import { AuthService, type ClientInfo } from './auth.service';
 import { TooManyAttemptsException } from './login-throttle.service';
+import { AllowedDuringPasswordChange } from './password-change.decorator';
 import { Public } from './public.decorator';
 import { SessionService } from './session.service';
 
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(64),
-  password: z.string().min(1).max(128),
+  // UTF-16 units, the policy counts characters: room for 128 characters of any kind.
+  password: z
+    .string()
+    .min(1)
+    .max(PASSWORD_MAX_LENGTH * 4),
 });
 
+// Length only here: the policy itself (with its French message) is applied by the service.
 const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
-  newPassword: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  newPassword: z
+    .string()
+    .min(1)
+    .max(PASSWORD_MAX_LENGTH * 4),
 });
 
 /** Runs an action and adds Retry-After when the login throttle answers 429. */
@@ -41,12 +50,17 @@ async function withRetryAfter<T>(res: Response, action: () => Promise<T>): Promi
   }
 }
 
+export function clientInfo(req: Request): ClientInfo {
+  return { ip: req.ip ?? 'unknown', userAgent: req.get('user-agent') };
+}
+
 @Controller('auth')
 export class AuthController {
   constructor(
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(AuthCookieService) private readonly cookies: AuthCookieService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   @Public()
@@ -60,30 +74,42 @@ export class AuthController {
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Pseudo et mot de passe requis');
     const { user, session } = await withRetryAfter(res, () =>
-      this.auth.login(
-        parsed.data.username,
-        parsed.data.password,
-        req.get('user-agent'),
-        req.ip ?? 'unknown',
-      ),
+      this.auth.login(parsed.data.username, parsed.data.password, clientInfo(req)),
     );
     this.cookies.set(res, session.token, session.expiresAt);
     return user;
   }
 
+  @AllowedDuringPasswordChange()
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    if (req.user) await this.sessions.delete(req.user.sessionId);
+    if (req.user) {
+      await this.sessions.delete(req.user.sessionId);
+      await this.audit.record({
+        event: 'logout',
+        userId: req.user.id,
+        username: req.user.username,
+        ...clientInfo(req),
+      });
+    }
     this.cookies.clear(res);
   }
 
+  @AllowedDuringPasswordChange()
   @Get('me')
   me(@Req() req: Request): AuthUser {
-    const { id, username, role, householdId } = req.user!;
-    return { id, username, role, dataScope: this.sessions.dataScope(id, householdId) };
+    const { id, username, role, householdId, mustChangePassword } = req.user!;
+    return {
+      id,
+      username,
+      role,
+      dataScope: this.sessions.dataScope(id, householdId),
+      mustChangePassword,
+    };
   }
 
+  @AllowedDuringPasswordChange()
   @Post('password')
   @HttpCode(204)
   async changePassword(
@@ -93,17 +119,35 @@ export class AuthController {
   ): Promise<void> {
     const parsed = passwordSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(
-        `Le nouveau mot de passe doit faire entre ${PASSWORD_MIN_LENGTH} et ${PASSWORD_MAX_LENGTH} caractères`,
-      );
+      throw new BadRequestException('Mot de passe actuel et nouveau mot de passe requis');
     }
     await withRetryAfter(res, () =>
       this.auth.changePassword(
         req.user!,
-        req.ip ?? 'unknown',
+        clientInfo(req),
         parsed.data.currentPassword,
         parsed.data.newPassword,
       ),
     );
+  }
+
+  /** The open sessions of the signed-in account. */
+  @Get('sessions')
+  listSessions(@Req() req: Request): Promise<SessionDto[]> {
+    return this.sessions.listForUser(req.user!.id, req.user!.sessionId);
+  }
+
+  /** « Déconnecter mes autres appareils »: every session of the account but this one. */
+  @Post('sessions/revoke-others')
+  @HttpCode(204)
+  async revokeOtherSessions(@Req() req: Request): Promise<void> {
+    const revoked = await this.sessions.deleteForUser(req.user!.id, req.user!.sessionId);
+    await this.audit.record({
+      event: 'sessions.revoke_own',
+      userId: req.user!.id,
+      username: req.user!.username,
+      ...clientInfo(req),
+      details: { revokedSessions: revoked },
+    });
   }
 }

@@ -11,8 +11,8 @@ test('Plus : la ligne « Installer l’application » est un bouton d’au moins
 }, testInfo) => {
   const tag = TAG[testInfo.project.name as keyof typeof TAG];
   const account = `install-${tag}`;
-  await ensureAccountInOwnHousehold(baseURL!, account, 'install-mot-de-passe', `Install ${tag}`);
-  await signIn(page, account, 'install-mot-de-passe');
+  await ensureAccountInOwnHousehold(baseURL!, account, 'Install-mot-de-passe-7!', `Install ${tag}`);
+  await signIn(page, account, 'Install-mot-de-passe-7!');
   await page.goto('/plus');
   const row = page.getByRole('button', { name: /Installer l’application/ });
   await expect(row).toBeVisible();

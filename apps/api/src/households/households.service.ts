@@ -103,9 +103,13 @@ export class HouseholdsService {
     name: string,
     username: string,
     passwordHash: string,
+    mustChangePassword = false,
   ): Promise<{ id: number; name: string }> {
     const created = await this.create(name, (tx, householdId) =>
-      tx.insert(users).values({ username, passwordHash, role: 'admin', householdId }).returning(),
+      tx
+        .insert(users)
+        .values({ username, passwordHash, role: 'admin', householdId, mustChangePassword })
+        .returning(),
     );
     return { id: created.id, name: created.name };
   }

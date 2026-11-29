@@ -189,10 +189,10 @@ test.describe('meuble ouvert : la page ne défile pas, les étagères gardent le
     await ensureAccountInOwnHousehold(
       testInfo.project.use.baseURL!,
       account,
-      'mot-de-passe-ajuste',
+      'Mot-de-passe-ajuste-7!',
       `Ajustement ${tag}`,
     );
-    await signIn(page, account, 'mot-de-passe-ajuste');
+    await signIn(page, account, 'Mot-de-passe-ajuste-7!');
     const householdId = await householdOf(account);
     for (const { name, kind } of bigFurniture(tag)) {
       await insertFurniture(name, kind, householdId);

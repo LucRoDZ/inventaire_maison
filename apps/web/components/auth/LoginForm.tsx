@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { PASSWORD_CHANGE_PATH } from '../../lib/api';
 import { login, loginErrorMessage } from '../../lib/auth';
 import { Button } from '../ui/Button';
 import { Callout } from '../ui/Callout';
@@ -22,8 +23,8 @@ export function LoginForm() {
     setPending(true);
     setError(null);
     try {
-      await login(username, password);
-      router.replace('/');
+      const user = await login(username, password);
+      router.replace(user.mustChangePassword ? PASSWORD_CHANGE_PATH : '/');
       router.refresh();
     } catch (caught) {
       setError(loginErrorMessage(caught));

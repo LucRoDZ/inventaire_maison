@@ -14,7 +14,7 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
 ] as const;
 
-const PASSWORD = 'phase-3-e2e-password';
+const PASSWORD = 'Phase-3-e2e-password-7!';
 const DAIRY = 'Produits laitiers et œufs';
 
 interface Place {

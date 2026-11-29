@@ -26,6 +26,8 @@ export const APP_ROLE_PRIVILEGES: Readonly<Record<string, string>> = {
   push_subscriptions: 'SELECT, INSERT, UPDATE, DELETE',
   // Written once, read on replay, purged after 14 days.
   idempotency_keys: 'SELECT, INSERT, DELETE',
+  // Security journal: appended, read by the admin, purged after 90 days; never modified.
+  audit_events: 'SELECT, INSERT, DELETE',
 };
 
 /** Tables whose rows belong to a household: row-level secured, reached through TenantDb only. */

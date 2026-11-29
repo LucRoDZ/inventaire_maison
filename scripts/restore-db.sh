@@ -29,9 +29,10 @@ if [ ! -f "$file" ] || ! gzip -t "$file" 2>/dev/null; then
   exit 1
 fi
 
-# Runs a statement in the db container with its own credentials; $1 = database, $2 = SQL.
+# stdin is closed: inside a `while read` loop, docker compose exec would swallow the rest of
+# the list it reads from. Runs a statement in the db container with its own credentials; $1 = database, $2 = SQL.
 sql() {
-  docker compose exec -T db sh -c 'PGOPTIONS="-c client_min_messages=warning" psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$0" -c "$1"' "$1" "$2"
+  docker compose exec -T db sh -c 'PGOPTIONS="-c client_min_messages=warning" psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$0" -c "$1"' "$1" "$2" </dev/null
 }
 
 target="${RESTORE_DB:-$(docker compose exec -T db sh -c 'printf %s "$POSTGRES_DB"')}"

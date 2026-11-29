@@ -23,7 +23,7 @@ const EXTRA = [
 
 export const bigAccount = (tag: string) => ({
   username: `grande-${tag.toLowerCase()}`,
-  password: 'grande-maison-mdp',
+  password: 'Grande-Maison-42!',
   household: `Grande maison ${tag}`,
 });
 

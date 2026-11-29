@@ -7,8 +7,14 @@
 # The resolver is declared inside the server block, so it cannot clash with the http-level
 # configuration of the existing nginx.
 
+# Rate limits of the sign-in and password routes, per client address (http context: this file
+# is included inside the http block of the shared nginx). 5 requests per minute with a burst of
+# 5, on top of the throttle of the API itself (per username and per address).
+limit_req_zone $binary_remote_addr zone=inventaire_auth:10m rate=5r/m;
+
 server {
     listen 80;
+    server_tokens off;
     server_name inventaire.lucaszivan.app;
 
     location /.well-known/acme-challenge/ {
@@ -23,6 +29,7 @@ server {
 server {
     listen 443 ssl;
     server_name inventaire.lucaszivan.app;
+    server_tokens off;
 
     ssl_certificate     /etc/letsencrypt/live/inventaire.lucaszivan.app/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/inventaire.lucaszivan.app/privkey.pem;
@@ -35,9 +42,27 @@ server {
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+    # The CSP (with its nonce) comes from the application itself.
+    proxy_hide_header X-Powered-By;
 
     set $inv_web http://inventaire-web:3000;
     set $inv_api http://inventaire-api:3001;
+
+    # The client address is the TCP peer ($remote_addr), never an X-Forwarded-For sent by the
+    # client: the API keys its throttle and its journal on it.
+    location ~ ^/api/auth/(login|password)$ {
+        limit_req zone=inventaire_auth burst=5 nodelay;
+        # Here and not at the http level: the other sites of the shared nginx keep their own code.
+        limit_req_status 429;
+        proxy_pass $inv_api;
+        proxy_set_header X-Proxy-Secret "REMPLACER_PAR_PROXY_SECRET";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 
     location /api/ {
         proxy_pass $inv_api;
@@ -45,14 +70,14 @@ server {
         # X-Forwarded-For (another container of easyq_default cannot forge a client address).
         proxy_set_header X-Proxy-Secret "REMPLACER_PAR_PROXY_SECRET";
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
     location / {
         proxy_pass $inv_web;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }

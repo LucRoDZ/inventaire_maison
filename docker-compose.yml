@@ -4,11 +4,19 @@ x-logging: &logging
     max-size: 10m
     max-file: '3'
 
+# Application containers: no privilege escalation, no Linux capability, read-only root file
+# system (only /tmp, and the image volume of the api, are writable).
+x-hardened: &hardened
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  read_only: true
+
 services:
   proxy:
     image: caddy:2
     profiles: [proxy]
     restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
     ports:
       - '80:80'
       - '443:443'
@@ -33,6 +41,11 @@ services:
     logging: *logging
 
   web:
+    <<: *hardened
+    tmpfs:
+      - /tmp
+      # Next.js writes its fetch and image caches there.
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -58,6 +71,9 @@ services:
     logging: *logging
 
   api:
+    <<: *hardened
+    tmpfs:
+      - /tmp
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -107,6 +123,8 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    # The entrypoint needs its capabilities (chown, setuid) on a new volume; no port is published.
+    security_opt: ['no-new-privileges:true']
     environment:
       POSTGRES_USER: inventaire
       POSTGRES_DB: inventaire
