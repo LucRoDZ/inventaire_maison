@@ -40,12 +40,10 @@ server {
     # so nginx starts even while the application containers are down.
     resolver 127.0.0.11 valid=10s ipv6=off;
 
+    # HSTS belongs to the TLS terminator. The other security headers (CSP with its nonce,
+    # X-Frame-Options, nosniff, Referrer-Policy, X-Robots-Tag) are sent by the web and the API
+    # themselves: repeating them here would send each one twice.
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    add_header X-Robots-Tag "noindex, nofollow" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "same-origin" always;
-    # The CSP (with its nonce) comes from the application itself.
     proxy_hide_header X-Powered-By;
 
     set $inv_web http://inventaire-web:3000;

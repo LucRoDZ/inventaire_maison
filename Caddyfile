@@ -2,11 +2,8 @@
 	encode zstd gzip
 
 	header {
+		# The other security headers are sent by the web and the API themselves.
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Robots-Tag "noindex, nofollow"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "same-origin"
 		-Server
 		-X-Powered-By
 	}
