@@ -144,7 +144,7 @@ COMPOSE_FILE=docker-compose.yml
 COMPOSE_PROFILES=proxy
 ```
 
-Caddy publie 80 et 443, obtient les certificats Let's Encrypt automatiquement et ajoute HSTS, `X-Robots-Tag: noindex` et `Permissions-Policy: camera=(self)`. Ne l'active pas à côté du nginx partagé : les ports ne peuvent être pris qu'une fois.
+Caddy publie 80 et 443, obtient les certificats Let's Encrypt automatiquement et ajoute HSTS (les autres en-têtes de sécurité viennent de l'application elle-même). Ne l'active pas à côté du nginx partagé : les ports ne peuvent être pris qu'une fois.
 
 ## Déploiement sur le VPS
 

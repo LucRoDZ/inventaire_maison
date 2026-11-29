@@ -12,7 +12,8 @@ Suite à l'audit du 28/11/2026 : aucune intrusion, mais des mots de passe faible
 | Journal de sécurité (90 jours) | table `audit_events`, Administration › Comptes | fait |
 | En-têtes : CSP avec nonce, HSTS, frame-ancestors | `apps/web/proxy.ts`, `lib/csp.ts`, `next.config.ts`, `app.setup.ts` | fait |
 | nginx : `limit_req`, `server_tokens off`, vraie IP | `deploy/nginx/inventaire.conf.example` | à appliquer à la main sur le VPS |
-| Conteneurs : `read_only`, `cap_drop: ALL`, `no-new-privileges` | `docker-compose.yml` | fait |
+| Conteneurs : `read_only`, `cap_drop: ALL`, `no-new-privileges`, mémoire et processus bornés | `docker-compose.yml` | fait |
+| Images Docker épinglées par empreinte, GitHub Actions par SHA (mises à jour par Dependabot) | Dockerfiles, `docker-compose.yml`, `.github/workflows` | fait |
 | Dépendances | `npm audit` : 0 vulnérabilité en production | fait |
 
 ## Règles

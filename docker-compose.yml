@@ -5,18 +5,23 @@ x-logging: &logging
     max-file: '3'
 
 # Application containers: no privilege escalation, no Linux capability, read-only root file
-# system (only /tmp, and the image volume of the api, are writable).
+# system (only /tmp, and the image volume of the api, are writable), and bounded memory and
+# process count, so that a runaway container cannot starve the other applications of the VPS.
 x-hardened: &hardened
   security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
   read_only: true
+  mem_limit: 768m
+  pids_limit: 256
 
 services:
   proxy:
-    image: caddy:2
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     profiles: [proxy]
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
+    mem_limit: 256m
+    pids_limit: 128
     ports:
       - '80:80'
       - '443:443'
@@ -121,10 +126,12 @@ services:
     logging: *logging
 
   db:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     restart: unless-stopped
     # The entrypoint needs its capabilities (chown, setuid) on a new volume; no port is published.
     security_opt: ['no-new-privileges:true']
+    mem_limit: 768m
+    pids_limit: 256
     environment:
       POSTGRES_USER: inventaire
       POSTGRES_DB: inventaire
