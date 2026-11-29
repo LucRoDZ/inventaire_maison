@@ -147,6 +147,8 @@ describe('push payload of the service worker', () => {
   it('never opens another site', () => {
     expect(safePushUrl('https://evil.example')).toBe('/inventaire?vue=liste');
     expect(safePushUrl('//evil.example')).toBe('/inventaire?vue=liste');
+    expect(safePushUrl('/\\evil.example')).toBe('/inventaire?vue=liste');
+    expect(safePushUrl('/inventaire\\x')).toBe('/inventaire?vue=liste');
     expect(safePushUrl('/courses')).toBe('/courses');
     expect(parsePushPayload({ title: 't', body: 'b', url: 'javascript:1' })?.url).toBe(
       '/inventaire?vue=liste',

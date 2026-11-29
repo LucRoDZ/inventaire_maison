@@ -11,7 +11,10 @@ export const DEFAULT_PUSH_URL = '/inventaire?vue=liste';
 
 /** Only a path of this application is opened from a notification, never another site. */
 export function safePushUrl(url: unknown): string {
-  return typeof url === 'string' && /^\/(?!\/)/.test(url) ? url : DEFAULT_PUSH_URL;
+  // `/\site` is read as `//site` by browsers: no backslash, no second slash after the first.
+  return typeof url === 'string' && /^\/(?![/\\])/.test(url) && !url.includes('\\')
+    ? url
+    : DEFAULT_PUSH_URL;
 }
 
 /** Reads the payload of a push message; null when it is not a summary (nothing is shown). */
