@@ -6,6 +6,7 @@ import { PASSWORD_CHANGE_PATH } from '../../lib/api';
 import { login, loginErrorMessage } from '../../lib/auth';
 import { Button } from '../ui/Button';
 import { Callout } from '../ui/Callout';
+import { PasswordInput } from '../ui/PasswordInput';
 
 export function LoginForm() {
   const router = useRouter();
@@ -49,17 +50,13 @@ export function LoginForm() {
           onChange={(e) => setUsername(e.target.value)}
         />
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-label">Mot de passe</span>
-        <input
-          className={field}
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
+      <PasswordInput
+        label="Mot de passe"
+        name="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={setPassword}
+      />
       <Button type="submit" disabled={pending}>
         {pending ? 'Connexion…' : 'Se connecter'}
       </Button>

@@ -5,9 +5,8 @@ import { useState, type FormEvent } from 'react';
 import { changePassword, passwordErrorMessage } from '../../lib/auth';
 import { Button } from '../ui/Button';
 import { Callout } from '../ui/Callout';
+import { PasswordInput } from '../ui/PasswordInput';
 import { PasswordCriteria } from './PasswordCriteria';
-
-const field = 'tap-target border-line rounded-xl border bg-white px-3 text-base text-ink w-full';
 
 interface PasswordFormProps {
   /** Pseudo of the account: the new password may not contain it. */
@@ -79,40 +78,28 @@ export function PasswordForm({
       {message ? (
         <Callout role={message.kind === 'error' ? 'alert' : 'status'}>{message.text}</Callout>
       ) : null}
-      <label className="flex flex-col gap-1">
-        <span className="text-label">{currentLabel}</span>
-        <input
-          className={field}
-          type="password"
-          autoComplete="current-password"
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-label">Nouveau mot de passe</span>
-        <input
-          className={field}
-          type="password"
-          autoComplete="new-password"
-          aria-describedby="password-criteria"
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-        />
-      </label>
+      <PasswordInput
+        label={currentLabel}
+        autoComplete="current-password"
+        value={current}
+        onChange={setCurrent}
+      />
+      <PasswordInput
+        label="Nouveau mot de passe"
+        autoComplete="new-password"
+        describedBy="password-criteria"
+        value={next}
+        onChange={setNext}
+      />
       <div id="password-criteria">
         <PasswordCriteria password={next} username={username} />
       </div>
-      <label className="flex flex-col gap-1">
-        <span className="text-label">Confirmer le nouveau mot de passe</span>
-        <input
-          className={field}
-          type="password"
-          autoComplete="new-password"
-          value={confirmation}
-          onChange={(e) => setConfirmation(e.target.value)}
-        />
-      </label>
+      <PasswordInput
+        label="Confirmer le nouveau mot de passe"
+        autoComplete="new-password"
+        value={confirmation}
+        onChange={setConfirmation}
+      />
       <Button type="submit" disabled={pending}>
         {pending ? 'Enregistrement…' : 'Changer le mot de passe'}
       </Button>
